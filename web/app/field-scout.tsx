@@ -7,6 +7,7 @@ import { offlineTileUrl, tileRanges } from '../lib/tiles';
 import { useFieldContext } from '../lib/use-field-context';
 import DebugPanel from './debug-panel';
 import FieldDetection from './field-detection';
+import MonitoringForm from './monitoring-form';
 
 const FieldMap = dynamic(() => import('./field-map'), { ssr: false });
 const dateFormat = new Intl.DateTimeFormat('es-AR', { dateStyle: 'short', timeStyle: 'short' });
@@ -93,6 +94,7 @@ export default function FieldScout() {
         <FieldMap fields={effectiveFields} position={context.position} locationStatus={context.locationStatus}
           selectedFieldId={context.selectedFieldId} />
         <DebugPanel {...context} hasFields={fields.length > 0} />
+        <MonitoringForm {...context} />
       </section>
     </main>
   );

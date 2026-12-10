@@ -1,5 +1,5 @@
-import Dexie, { type EntityTable } from 'dexie';
 import type { FeatureCollection, Polygon } from 'geojson';
+import { db } from './db';
 
 export type Field = {
   id: number;
@@ -13,13 +13,6 @@ export type FieldSync = {
   etag: string | null;
   syncedAt: string;
 };
-
-const db = new Dexie('field-scout') as Dexie & {
-  fields: EntityTable<Field, 'id'>;
-  meta: EntityTable<FieldSync, 'id'>;
-};
-
-db.version(1).stores({ fields: 'id', meta: 'id' });
 
 export function storedFields() {
   return db.transaction('r', db.fields, db.meta, async () => ({
