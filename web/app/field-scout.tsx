@@ -4,6 +4,8 @@ import dynamic from 'next/dynamic';
 import { useEffect, useState } from 'react';
 import { storedFields, synchronizeFields, type Field } from '../lib/fields';
 import { offlineTileUrl, tileRanges } from '../lib/tiles';
+import { useFieldContext } from '../lib/use-field-context';
+import DebugPanel from './debug-panel';
 
 const FieldMap = dynamic(() => import('./field-map'), { ssr: false });
 const dateFormat = new Intl.DateTimeFormat('es-AR', { dateStyle: 'short', timeStyle: 'short' });
@@ -12,6 +14,8 @@ export default function FieldScout() {
   const [online, setOnline] = useState<boolean>();
   const [fields, setFields] = useState<Field[]>([]);
   const [syncedAt, setSyncedAt] = useState<string>();
+  const context = useFieldContext(fields);
+  const effectiveFields = context.fields;
 
   useEffect(() => {
     let active = true;
@@ -56,14 +60,14 @@ export default function FieldScout() {
 
   useEffect(() => {
     if (!online || !offlineTileUrl || !('serviceWorker' in navigator)) return;
-    const ranges = tileRanges(fields);
+    const ranges = tileRanges(effectiveFields);
     if (!ranges.length) return;
     let active = true;
     void navigator.serviceWorker.ready.then(({ active: worker }) => {
       if (active) worker?.postMessage({ type: 'PRECACHE_FIELD_TILES', ranges });
     });
     return () => { active = false; };
-  }, [fields, online]);
+  }, [effectiveFields, online]);
 
   return (
     <main className="flex h-dvh flex-col">
@@ -77,8 +81,15 @@ export default function FieldScout() {
           Lotes: {syncedAt ? <time dateTime={syncedAt}>{dateFormat.format(new Date(syncedAt))}</time> : 'sin sincronizar'}
         </p>
       </header>
+      {(context.simulationActive || context.translationActive) && (
+        <div role="status" className="flex flex-wrap gap-x-4 gap-y-1 border-b border-amber-300 bg-amber-100 px-4 py-1.5 text-xs font-semibold text-amber-950">
+          {context.simulationActive && <span>Ubicación simulada activa</span>}
+          {context.translationActive && <span>Lotes trasladados</span>}
+        </div>
+      )}
       <section className="relative isolate min-h-0 flex-1" aria-label="Lotes">
-        <FieldMap fields={fields} />
+        <FieldMap fields={effectiveFields} position={context.position} locationStatus={context.locationStatus} />
+        <DebugPanel {...context} hasFields={fields.length > 0} />
       </section>
     </main>
   );

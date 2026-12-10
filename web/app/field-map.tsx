@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import type { Field } from '../lib/fields';
+import type { FieldPosition } from '../lib/use-field-context';
 import { offlineTileUrl, tileUrl } from '../lib/tiles';
 
 const cropColors: Record<string, string> = {
@@ -12,11 +13,18 @@ const cropColors: Record<string, string> = {
   girasol: '#b64c28',
 };
 
-export default function FieldMap({ fields }: { fields: Field[] }) {
+type Props = { fields: Field[]; position: FieldPosition | null; locationStatus: string };
+
+function longitudeNear(longitude: number, reference: number) {
+  return longitude + 360 * Math.round((reference - longitude) / 360);
+}
+
+export default function FieldMap({ fields, position, locationStatus }: Props) {
   const element = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const polygons = useRef<L.GeoJSON | null>(null);
-  const [locationStatus, setLocationStatus] = useState('');
+  const positionLayer = useRef<L.LayerGroup | null>(null);
+  const referenceLongitude = fields[0]?.geometry.coordinates[0]?.[0]?.[0];
 
   useEffect(() => {
     if (!element.current) return;
@@ -28,32 +36,9 @@ export default function FieldMap({ fields }: { fields: Field[] }) {
       attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     }).addTo(map);
     polygons.current = L.geoJSON().addTo(map);
-    let marker: L.CircleMarker | undefined;
-    let accuracy: L.Circle | undefined;
-    let watchId: number | undefined;
-
-    if (navigator.geolocation) {
-      watchId = navigator.geolocation.watchPosition(
-        ({ coords }) => {
-          const position = L.latLng(coords.latitude, coords.longitude);
-          if (!accuracy || !marker) {
-            accuracy = L.circle(position, { radius: coords.accuracy, color: '#175da2', fillOpacity: 0.12 }).addTo(map);
-            marker = L.circleMarker(position, { radius: 7, fillColor: '#175da2', fillOpacity: 1, color: '#fff', weight: 2 })
-              .bindTooltip('Tu ubicación').addTo(map);
-          } else {
-            accuracy.setLatLng(position).setRadius(coords.accuracy);
-            marker.setLatLng(position);
-          }
-          setLocationStatus('');
-        },
-        (error) => {
-          setLocationStatus(error.code === error.PERMISSION_DENIED ? 'Permiso de ubicación denegado' : 'Ubicación no disponible');
-        },
-        { enableHighAccuracy: true },
-      );
-    }
+    positionLayer.current = L.layerGroup().addTo(map);
     return () => {
-      if (watchId !== undefined) navigator.geolocation.clearWatch(watchId);
+      positionLayer.current = null;
       polygons.current = null;
       mapRef.current = null;
       map.remove();
@@ -68,13 +53,28 @@ export default function FieldMap({ fields }: { fields: Field[] }) {
       const color = cropColors[field.crop.toLowerCase()] ?? '#405a87';
       const label = document.createElement('span');
       label.textContent = field.name;
-      L.geoJSON(field.geometry, { style: { color, weight: 2, fillOpacity: 0.28 } })
+      L.geoJSON(field.geometry, {
+        style: { color, weight: 2, fillOpacity: 0.28 },
+        coordsToLatLng: ([longitude, latitude, altitude]) =>
+          L.latLng(latitude, longitudeNear(longitude, referenceLongitude ?? longitude), altitude),
+      })
         .bindTooltip(label)
         .addTo(layer);
     }
     const bounds = layer.getBounds();
     if (bounds.isValid()) mapRef.current?.fitBounds(bounds, { padding: [24, 24], maxZoom: 17 });
-  }, [fields]);
+  }, [fields, referenceLongitude]);
+
+  useEffect(() => {
+    const layer = positionLayer.current;
+    if (!layer) return;
+    layer.clearLayers();
+    if (!position) return;
+    const center = L.latLng(position.latitude, longitudeNear(position.longitude, referenceLongitude ?? position.longitude));
+    L.circle(center, { radius: position.accuracy, color: '#175da2', fillOpacity: 0.12, interactive: false }).addTo(layer);
+    L.circleMarker(center, { radius: 7, fillColor: '#175da2', fillOpacity: 1, color: '#fff', weight: 2 })
+      .bindTooltip('Tu ubicación').addTo(layer);
+  }, [position, referenceLongitude]);
 
   return (
     <>

@@ -6,3 +6,8 @@ dist/
 .DS_Store
 npm-debug.log*
 uploads/
+.next/
+web/next-env.d.ts
+web/*.tsbuildinfo
+web/public/sw.js
+web/public/sw.js.map
