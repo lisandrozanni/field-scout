@@ -1,0 +1,33 @@
+@import 'tailwindcss';
+
+:root {
+  color-scheme: light;
+}
+
+body {
+  margin: 0;
+  background: #e4ebe0;
+  color: #182b20;
+}
+
+.status-bar {
+  padding-top: max(0.65rem, env(safe-area-inset-top));
+  padding-left: max(0.9rem, env(safe-area-inset-left));
+  padding-right: max(0.9rem, env(safe-area-inset-right));
+}
+
+.field-map.leaflet-container {
+  background: #e4ebe0;
+}
+
+.field-map .leaflet-bottom {
+  margin-bottom: env(safe-area-inset-bottom);
+}
+
+.field-map .leaflet-left {
+  margin-left: env(safe-area-inset-left);
+}
+
+.field-map .leaflet-right {
+  margin-right: env(safe-area-inset-right);
+}
