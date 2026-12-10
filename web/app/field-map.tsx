@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import L from 'leaflet';
+import { longitudeNear } from '../lib/coordinates';
 import type { Field } from '../lib/fields';
 import type { FieldPosition } from '../lib/use-field-context';
 import { offlineTileUrl, tileUrl } from '../lib/tiles';
@@ -13,16 +14,18 @@ const cropColors: Record<string, string> = {
   girasol: '#b64c28',
 };
 
-type Props = { fields: Field[]; position: FieldPosition | null; locationStatus: string };
+type Props = {
+  fields: Field[];
+  position: FieldPosition | null;
+  locationStatus: string;
+  selectedFieldId?: number;
+};
 
-function longitudeNear(longitude: number, reference: number) {
-  return longitude + 360 * Math.round((reference - longitude) / 360);
-}
-
-export default function FieldMap({ fields, position, locationStatus }: Props) {
+export default function FieldMap({ fields, position, locationStatus, selectedFieldId }: Props) {
   const element = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const polygons = useRef<L.GeoJSON | null>(null);
+  const fieldLayers = useRef(new Map<number, L.GeoJSON>());
   const positionLayer = useRef<L.LayerGroup | null>(null);
   const referenceLongitude = fields[0]?.geometry.coordinates[0]?.[0]?.[0];
 
@@ -49,21 +52,34 @@ export default function FieldMap({ fields, position, locationStatus }: Props) {
     const layer = polygons.current;
     if (!layer) return;
     layer.clearLayers();
+    fieldLayers.current.clear();
     for (const field of fields) {
-      const color = cropColors[field.crop.toLowerCase()] ?? '#405a87';
       const label = document.createElement('span');
       label.textContent = field.name;
-      L.geoJSON(field.geometry, {
-        style: { color, weight: 2, fillOpacity: 0.28 },
+      const polygon = L.geoJSON(field.geometry, {
         coordsToLatLng: ([longitude, latitude, altitude]) =>
           L.latLng(latitude, longitudeNear(longitude, referenceLongitude ?? longitude), altitude),
       })
         .bindTooltip(label)
         .addTo(layer);
+      fieldLayers.current.set(field.id, polygon);
     }
     const bounds = layer.getBounds();
     if (bounds.isValid()) mapRef.current?.fitBounds(bounds, { padding: [24, 24], maxZoom: 17 });
   }, [fields, referenceLongitude]);
+
+  useEffect(() => {
+    for (const { id, crop } of fields) {
+      const selected = id === selectedFieldId;
+      const fillColor = cropColors[crop.toLowerCase()] ?? '#405a87';
+      fieldLayers.current.get(id)?.setStyle({
+        color: selected ? '#682292' : fillColor,
+        weight: selected ? 5 : 2,
+        fillColor,
+        fillOpacity: selected ? 0.45 : 0.28,
+      });
+    }
+  }, [fields, selectedFieldId]);
 
   useEffect(() => {
     const layer = positionLayer.current;

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { fieldTranslation, translateFields, type FieldTranslation } from './field-translation';
 import type { Field } from './fields';
+import { useDetectedField } from './use-detected-field';
 
 export type FieldPosition = {
   latitude: number;
@@ -44,8 +45,8 @@ export function useFieldContext(originalFields: Field[]) {
   }, []);
 
   useEffect(() => {
-    if (simulationActive) return;
     setRealPosition(null);
+    if (simulationActive) return;
     setLocationStatus('');
     if (!navigator.geolocation) {
       setLocationStatus('Ubicación GPS no disponible');
@@ -71,6 +72,31 @@ export function useFieldContext(originalFields: Field[]) {
 
   const fields = useMemo(() => translation ? translateFields(originalFields, translation) : originalFields,
     [originalFields, translation]);
+
+  const position = simulatedPosition ?? realPosition;
+  const { awaitingConfirmation, ...detection } = useDetectedField(position, fields);
+
+  useEffect(() => {
+    if (!awaitingConfirmation || !position) return;
+
+    let active = true;
+    const timeout = window.setTimeout(() => {
+      if (simulationActive) {
+        setSimulatedPosition((current) => current === position ? { ...current } : current);
+      } else {
+        navigator.geolocation?.getCurrentPosition(({ coords }) => {
+          if (!active) return;
+          setRealPosition({ latitude: coords.latitude, longitude: coords.longitude, accuracy: coords.accuracy });
+          setLocationStatus('');
+        }, undefined, gpsOptions);
+      }
+    }, 600);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timeout);
+    };
+  }, [awaitingConfirmation, fields, position, simulationActive]);
 
   function translateToGps() {
     if (!originalFields.length || locating || translation) return;
@@ -113,7 +139,8 @@ export function useFieldContext(originalFields: Field[]) {
 
   return {
     fields,
-    position: simulatedPosition ?? realPosition,
+    position,
+    ...detection,
     locationStatus: simulationActive ? '' : locationStatus,
     simulationActive,
     setSimulatedPosition,

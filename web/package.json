@@ -5,11 +5,16 @@
   "scripts": {
     "dev": "next dev --webpack",
     "build": "next build --webpack",
-    "start": "next start"
+    "start": "next start",
+    "test": "vitest run"
   },
   "dependencies": {
     "@serwist/next": "^9.6.0",
+    "@turf/boolean-intersects": "^7.5.1",
     "@turf/centroid": "^7.5.1",
+    "@turf/circle": "^7.5.1",
+    "@turf/difference": "^7.5.1",
+    "@turf/point-to-polygon-distance": "^7.5.1",
     "dexie": "^4.4.7",
     "leaflet": "^1.9.4",
     "next": "^16.5.1",
@@ -26,6 +31,7 @@
     "postcss": "^8.5.34",
     "serwist": "^9.6.0",
     "tailwindcss": "^4.3.5",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
   }
 }

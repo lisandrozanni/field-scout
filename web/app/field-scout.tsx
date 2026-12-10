@@ -6,6 +6,7 @@ import { storedFields, synchronizeFields, type Field } from '../lib/fields';
 import { offlineTileUrl, tileRanges } from '../lib/tiles';
 import { useFieldContext } from '../lib/use-field-context';
 import DebugPanel from './debug-panel';
+import FieldDetection from './field-detection';
 
 const FieldMap = dynamic(() => import('./field-map'), { ssr: false });
 const dateFormat = new Intl.DateTimeFormat('es-AR', { dateStyle: 'short', timeStyle: 'short' });
@@ -87,8 +88,10 @@ export default function FieldScout() {
           {context.translationActive && <span>Lotes trasladados</span>}
         </div>
       )}
+      <FieldDetection {...context} />
       <section className="relative isolate min-h-0 flex-1" aria-label="Lotes">
-        <FieldMap fields={effectiveFields} position={context.position} locationStatus={context.locationStatus} />
+        <FieldMap fields={effectiveFields} position={context.position} locationStatus={context.locationStatus}
+          selectedFieldId={context.selectedFieldId} />
         <DebugPanel {...context} hasFields={fields.length > 0} />
       </section>
     </main>
