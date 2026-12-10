@@ -14,7 +14,10 @@ services:
       - postgres-data:/var/lib/postgresql/data
 
   api:
-    build: ./api
+    build:
+      context: ./api
+      args:
+        UPLOADS_DIR: ${UPLOADS_DIR:-/app/uploads}
     depends_on:
       db:
         condition: service_healthy
@@ -25,8 +28,14 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-field_scout}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-field_scout}
       POSTGRES_DB: ${POSTGRES_DB:-field_scout}
+      UPLOADS_DIR: ${UPLOADS_DIR:-/app/uploads}
     ports:
       - "${PORT:-3000}:${PORT:-3000}"
+    volumes:
+      - type: volume
+        source: uploads-data
+        target: ${UPLOADS_DIR:-/app/uploads}
 
 volumes:
   postgres-data:
+  uploads-data:
