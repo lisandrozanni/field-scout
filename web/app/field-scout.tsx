@@ -5,9 +5,11 @@ import { useEffect, useState } from 'react';
 import { storedFields, synchronizeFields, type Field } from '../lib/fields';
 import { offlineTileUrl, tileRanges } from '../lib/tiles';
 import { useFieldContext } from '../lib/use-field-context';
+import { useMonitoringSync } from '../lib/use-monitoring-sync';
 import DebugPanel from './debug-panel';
 import FieldDetection from './field-detection';
 import MonitoringForm from './monitoring-form';
+import MonitoringQueue from './monitoring-queue';
 
 const FieldMap = dynamic(() => import('./field-map'), { ssr: false });
 const dateFormat = new Intl.DateTimeFormat('es-AR', { dateStyle: 'short', timeStyle: 'short' });
@@ -18,6 +20,7 @@ export default function FieldScout() {
   const [syncedAt, setSyncedAt] = useState<string>();
   const context = useFieldContext(fields);
   const effectiveFields = context.fields;
+  const { syncing, syncNow } = useMonitoringSync();
 
   useEffect(() => {
     let active = true;
@@ -82,6 +85,7 @@ export default function FieldScout() {
         <p className="text-[#415445]">
           Lotes: {syncedAt ? <time dateTime={syncedAt}>{dateFormat.format(new Date(syncedAt))}</time> : 'sin sincronizar'}
         </p>
+        <MonitoringQueue fields={effectiveFields} online={online === true} syncing={syncing} syncNow={syncNow} />
       </header>
       {(context.simulationActive || context.translationActive) && (
         <div role="status" className="flex flex-wrap gap-x-4 gap-y-1 border-b border-amber-300 bg-amber-100 px-4 py-1.5 text-xs font-semibold text-amber-950">
@@ -94,7 +98,7 @@ export default function FieldScout() {
         <FieldMap fields={effectiveFields} position={context.position} locationStatus={context.locationStatus}
           selectedFieldId={context.selectedFieldId} />
         <DebugPanel {...context} hasFields={fields.length > 0} />
-        <MonitoringForm {...context} />
+        <MonitoringForm {...context} onSaved={syncNow} />
       </section>
     </main>
   );

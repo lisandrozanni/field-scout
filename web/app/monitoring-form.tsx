@@ -5,7 +5,9 @@ import type { useFieldContext } from '../lib/use-field-context';
 import { resizeMonitoringPhoto } from '../lib/monitoring-photo';
 import { pests, saveMonitoringRecord } from '../lib/monitoring-records';
 
-type Props = Pick<ReturnType<typeof useFieldContext>, 'fields' | 'selectedFieldId' | 'detectionStatus'>;
+type Props = Pick<ReturnType<typeof useFieldContext>, 'fields' | 'selectedFieldId' | 'detectionStatus'> & {
+  onSaved: () => void;
+};
 type Draft = { fieldId: string | null; pest: string; count: string; observation: string };
 type ErrorKey = keyof Draft | 'photo' | 'save';
 
@@ -17,7 +19,7 @@ function FieldError({ name, errors }: { name: ErrorKey; errors: Partial<Record<E
   return errors[name] && <p id={`monitoring-error-${name}`} role="alert" className="mt-1 text-xs text-red-800">{errors[name]}</p>;
 }
 
-export default function MonitoringForm({ fields, selectedFieldId, detectionStatus }: Props) {
+export default function MonitoringForm({ fields, selectedFieldId, detectionStatus, onSaved }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const writing = useRef(false);
@@ -100,6 +102,7 @@ export default function MonitoringForm({ fields, selectedFieldId, detectionStatu
       setDraft(emptyDraft);
       dialog.current?.close();
       setConfirmed(true);
+      onSaved();
     } catch (error) {
       const quota = error instanceof Error && error.name === 'QuotaExceededError';
       setErrors({ save: quota

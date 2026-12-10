@@ -38,3 +38,8 @@ export function saveMonitoringRecord(record: NewRecord) {
     createdAt: new Date().toISOString(),
   });
 }
+
+export async function retryMonitoringRecord(id: string) {
+  await db.monitoringRecords.where('id').equals(id).and(({ status }) => status === 'error')
+    .modify({ status: 'pending', errorMessage: undefined });
+}
