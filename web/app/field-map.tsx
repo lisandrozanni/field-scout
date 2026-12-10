@@ -19,9 +19,10 @@ type Props = {
   position: FieldPosition | null;
   locationStatus: string;
   selectedFieldId?: number;
+  onFieldClick: (id: number) => void;
 };
 
-export default function FieldMap({ fields, position, locationStatus, selectedFieldId }: Props) {
+export default function FieldMap({ fields, position, locationStatus, selectedFieldId, onFieldClick }: Props) {
   const element = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const polygons = useRef<L.GeoJSON | null>(null);
@@ -61,12 +62,13 @@ export default function FieldMap({ fields, position, locationStatus, selectedFie
           L.latLng(latitude, longitudeNear(longitude, referenceLongitude ?? longitude), altitude),
       })
         .bindTooltip(label)
+        .on('click', () => onFieldClick(field.id))
         .addTo(layer);
       fieldLayers.current.set(field.id, polygon);
     }
     const bounds = layer.getBounds();
     if (bounds.isValid()) mapRef.current?.fitBounds(bounds, { padding: [24, 24], maxZoom: 17 });
-  }, [fields, referenceLongitude]);
+  }, [fields, referenceLongitude, onFieldClick]);
 
   useEffect(() => {
     for (const { id, crop } of fields) {

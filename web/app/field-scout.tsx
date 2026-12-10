@@ -1,14 +1,15 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { storedFields, synchronizeFields, type Field } from '../lib/fields';
 import { offlineTileUrl, tileRanges } from '../lib/tiles';
 import { useFieldContext } from '../lib/use-field-context';
 import { useMonitoringSync } from '../lib/use-monitoring-sync';
 import DebugPanel from './debug-panel';
 import FieldDetection from './field-detection';
-import MonitoringForm from './monitoring-form';
+import MonitoringForm, { type MonitoringFormHandle } from './monitoring-form';
+import FieldHistoryPanel from './field-history-panel';
 import MonitoringQueue from './monitoring-queue';
 
 const FieldMap = dynamic(() => import('./field-map'), { ssr: false });
@@ -20,7 +21,10 @@ export default function FieldScout() {
   const [syncedAt, setSyncedAt] = useState<string>();
   const context = useFieldContext(fields);
   const effectiveFields = context.fields;
-  const { syncing, syncNow } = useMonitoringSync();
+  const { syncing, syncNow, historyRevisions } = useMonitoringSync();
+  const [historyFieldId, setHistoryFieldId] = useState<number | null>(null);
+  const historyField = effectiveFields.find(({ id }) => id === historyFieldId);
+  const form = useRef<MonitoringFormHandle>(null);
 
   useEffect(() => {
     let active = true;
@@ -96,9 +100,18 @@ export default function FieldScout() {
       <FieldDetection {...context} />
       <section className="relative isolate min-h-0 flex-1" aria-label="Lotes">
         <FieldMap fields={effectiveFields} position={context.position} locationStatus={context.locationStatus}
-          selectedFieldId={context.selectedFieldId} />
+          selectedFieldId={context.selectedFieldId} onFieldClick={setHistoryFieldId} />
         <DebugPanel {...context} hasFields={fields.length > 0} />
-        <MonitoringForm {...context} onSaved={syncNow} />
+        <MonitoringForm {...context} onSaved={syncNow} ref={form} />
+        {historyField && (
+          <FieldHistoryPanel key={historyField.id} field={historyField} online={online === true}
+            revision={historyRevisions[historyField.id] ?? 0}
+            onClose={() => setHistoryFieldId(null)}
+            onNewRecord={(id) => {
+              setHistoryFieldId(null);
+              form.current?.openForField(id);
+            }} />
+        )}
       </section>
     </main>
   );

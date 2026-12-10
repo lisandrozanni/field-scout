@@ -1,12 +1,15 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type FormEvent, type Ref } from 'react';
 import type { useFieldContext } from '../lib/use-field-context';
 import { resizeMonitoringPhoto } from '../lib/monitoring-photo';
 import { pests, saveMonitoringRecord } from '../lib/monitoring-records';
 
+export type MonitoringFormHandle = { openForField: (fieldId: number) => void };
+
 type Props = Pick<ReturnType<typeof useFieldContext>, 'fields' | 'selectedFieldId' | 'detectionStatus'> & {
   onSaved: () => void;
+  ref?: Ref<MonitoringFormHandle>;
 };
 type Draft = { fieldId: string | null; pest: string; count: string; observation: string };
 type ErrorKey = keyof Draft | 'photo' | 'save';
@@ -19,7 +22,7 @@ function FieldError({ name, errors }: { name: ErrorKey; errors: Partial<Record<E
   return errors[name] && <p id={`monitoring-error-${name}`} role="alert" className="mt-1 text-xs text-red-800">{errors[name]}</p>;
 }
 
-export default function MonitoringForm({ fields, selectedFieldId, detectionStatus, onSaved }: Props) {
+export default function MonitoringForm({ fields, selectedFieldId, detectionStatus, onSaved, ref }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const writing = useRef(false);
@@ -45,7 +48,10 @@ export default function MonitoringForm({ fields, selectedFieldId, detectionStatu
     setErrors((current) => ({ ...current, [key]: undefined, save: undefined }));
   }
 
-  function openForm() {
+  useImperativeHandle(ref, () => ({ openForField: openForm }), []);
+
+  function openForm(fieldId?: number) {
+    if (fieldId !== undefined) setDraft((current) => ({ ...current, fieldId: String(fieldId) }));
     setConfirmed(false);
     dialog.current?.showModal();
   }
@@ -123,7 +129,7 @@ export default function MonitoringForm({ fields, selectedFieldId, detectionStatu
 
   return (
     <>
-      <button type="button" onClick={openForm}
+      <button type="button" onClick={() => openForm()}
         className="absolute left-[max(0.75rem,env(safe-area-inset-left))] bottom-[max(2.4rem,env(safe-area-inset-bottom))] z-[610] rounded-full bg-[#204c34] px-4 py-2.5 text-sm font-semibold text-white shadow hover:bg-[#2d6547]">
         Nueva carga
       </button>

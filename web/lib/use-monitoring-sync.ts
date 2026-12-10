@@ -8,6 +8,7 @@ const maxDelay = 5 * 60_000;
 
 export function useMonitoringSync() {
   const [syncing, setSyncing] = useState(false);
+  const [historyRevisions, setHistoryRevisions] = useState<Record<number, number>>({});
   const runRef = useRef<(() => void) | null>(null);
   const syncNow = useCallback(() => runRef.current?.(), []);
 
@@ -17,6 +18,19 @@ export function useMonitoringSync() {
     let requested = false;
     let delay = initialDelay;
     let timer: number | undefined;
+
+    const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('field-scout:monitoring-history') : null;
+    const invalidateHistory = (fieldIds: number[]) => {
+      if (!active) return;
+      setHistoryRevisions((previous) => {
+        const next = { ...previous };
+        for (const id of fieldIds) next[id] = (next[id] ?? 0) + 1;
+        return next;
+      });
+    };
+    channel?.addEventListener('message', (event) => {
+      if (Array.isArray(event.data)) invalidateHistory(event.data.filter(Number.isInteger));
+    });
 
     function run() {
       if (!active || !navigator.onLine) return;
@@ -29,7 +43,11 @@ export function useMonitoringSync() {
       requested = false;
       inProgress = true;
       setSyncing(true);
-      void synchronizeMonitoringRecords().catch(() => 'retry' as const).then((result) => {
+      void synchronizeMonitoringRecords({ onSynced: (fieldIds) => {
+        if (!active) return;
+        invalidateHistory(fieldIds);
+        channel?.postMessage(fieldIds);
+      } }).catch(() => 'retry' as const).then((result) => {
         inProgress = false;
         if (!active) return;
         setSyncing(false);
@@ -56,6 +74,7 @@ export function useMonitoringSync() {
     run();
     return () => {
       active = false;
+      channel?.close();
       runRef.current = null;
       pause();
       window.removeEventListener('online', run);
@@ -63,5 +82,5 @@ export function useMonitoringSync() {
     };
   }, []);
 
-  return { syncing, syncNow };
+  return { syncing, syncNow, historyRevisions };
 }
