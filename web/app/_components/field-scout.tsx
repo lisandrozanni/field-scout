@@ -1,16 +1,13 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { type ReactNode, useRef, useState } from 'react';
-import { formatDateTime } from '../../lib/format-date-time';
-import { useFieldsSync } from '../../lib/fields/use-fields-sync';
-import { useTilePrecache } from '../../lib/map/use-tile-precache';
+import { type ReactNode, useState } from 'react';
+import { useFieldsSync } from '../../lib/fields/field-catalog';
 import { useFieldContext } from '../../lib/fields/use-field-context';
 import { useMonitoringSync } from '../../lib/monitoring/use-monitoring-sync';
 import DebugPanel from './debug/debug-panel';
-import FieldDetection from './fields/field-detection';
 import FieldHistoryPanel from './fields/field-history-panel';
-import MonitoringForm, { type MonitoringFormHandle } from './monitoring/monitoring-form';
+import MonitoringForm from './monitoring/monitoring-form';
 import MonitoringQueue from './monitoring/monitoring-queue';
 
 const FieldMap = dynamic(() => import('./fields/field-map'), { ssr: false });
@@ -29,11 +26,9 @@ function getConnectionLabel(online: boolean | undefined): string {
 
 function StatusBar({
   online,
-  syncedAt,
   children,
 }: {
   online: boolean | undefined;
-  syncedAt: string | undefined;
   children: ReactNode;
 }) {
   return (
@@ -46,10 +41,6 @@ function StatusBar({
         />
         <span role="status">{getConnectionLabel(online)}</span>
       </div>
-      <p className="text-muted">
-        Lotes:{' '}
-        {syncedAt ? <time dateTime={syncedAt}>{formatDateTime(syncedAt)}</time> : 'sin sincronizar'}
-      </p>
       {children}
     </header>
   );
@@ -69,27 +60,46 @@ function ActiveToolsBanner({
   );
 }
 
+const precisionFormat = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 1 });
+
+function DetectionStatus({ fields, position, detectionStatus, detectedFieldId, candidates }: Pick<
+  FieldContext, 'fields' | 'position' | 'detectionStatus' | 'detectedFieldId' | 'candidates'
+>) {
+  const detected = fields.find(({ id }) => id === detectedFieldId);
+  let label = 'Fuera de todo lote';
+  if (!position) label = 'Esperando ubicación';
+  else if (!fields.length) label = 'No hay lotes disponibles';
+  else if (detected) label = `Lote detectado: ${detected.name}`;
+  else if (detectionStatus === 'ambiguous') label = 'Ubicación ambigua';
+
+  const candidateNames = detectionStatus === 'ambiguous'
+    ? candidates.flatMap((id) => fields.find((field) => field.id === id)?.name ?? [])
+    : [];
+
+  return (
+    <section aria-label="Detección de lote" className="border-b border-line bg-surface px-4 py-2 text-xs sm:text-sm">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <p role="status" className="font-semibold text-ink">{label}</p>
+        <p className="text-muted">Precisión: {position ? `±${precisionFormat.format(position.accuracy)} m` : '—'}</p>
+      </div>
+      {candidateNames.length > 0 && <p className="mt-1 text-muted">Posibles lotes: {candidateNames.join(', ')}</p>}
+    </section>
+  );
+}
+
 export default function FieldScout() {
-  const { online, fields, syncedAt } = useFieldsSync();
+  const { online, fields } = useFieldsSync();
   const context = useFieldContext(fields);
-  const { syncing, syncNow, historyRevisions } = useMonitoringSync();
+  const { syncing, syncNow } = useMonitoringSync();
   const [historyFieldId, setHistoryFieldId] = useState<number | null>(null);
-  const formRef = useRef<MonitoringFormHandle>(null);
 
   const effectiveFields = context.fields;
   const isOnline = online === true;
   const historyField = effectiveFields.find(({ id }) => id === historyFieldId);
 
-  useTilePrecache(effectiveFields, online);
-
-  function handleNewRecord(id: number) {
-    setHistoryFieldId(null);
-    formRef.current?.openForField(id);
-  }
-
   return (
     <main className="flex h-dvh flex-col">
-      <StatusBar online={online} syncedAt={syncedAt}>
+      <StatusBar online={online}>
         <MonitoringQueue fields={effectiveFields} online={isOnline} syncing={syncing} syncNow={syncNow} />
       </StatusBar>
 
@@ -98,26 +108,24 @@ export default function FieldScout() {
         translationActive={context.translationActive}
       />
 
-      <FieldDetection {...context} />
+      <DetectionStatus {...context} />
 
       <section className="relative isolate min-h-0 flex-1" aria-label="Lotes">
         <FieldMap
           fields={effectiveFields}
           position={context.position}
           locationStatus={context.locationStatus}
-          selectedFieldId={context.selectedFieldId}
+          detectedFieldId={context.detectedFieldId}
           onFieldClick={setHistoryFieldId}
         />
         <DebugPanel {...context} hasFields={fields.length > 0} />
-        <MonitoringForm {...context} onSaved={syncNow} ref={formRef} />
+        <MonitoringForm {...context} onSaved={syncNow} />
         {historyField && (
           <FieldHistoryPanel
             key={historyField.id}
             field={historyField}
             online={isOnline}
-            revision={historyRevisions[historyField.id] ?? 0}
             onClose={() => setHistoryFieldId(null)}
-            onNewRecord={handleNewRecord}
           />
         )}
       </section>

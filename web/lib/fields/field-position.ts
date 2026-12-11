@@ -19,3 +19,7 @@ export function readFieldPosition({ coords }: GeolocationPosition): FieldPositio
   const { latitude, longitude, accuracy } = coords;
   return { latitude, longitude, accuracy };
 }
+
+export function longitudeNear(longitude: number, reference: number) {
+  return longitude + 360 * Math.round((reference - longitude) / 360);
+}

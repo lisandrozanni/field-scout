@@ -6,7 +6,6 @@ type Delivery = 'synced' | 'retry' | { error: string };
 type SyncOptions = {
   apiUrl?: string;
   fetcher?: typeof fetch;
-  onSynced?: (fieldIds: number[]) => void;
 };
 
 const SYNC_LOCK_NAME = 'field-scout:monitoring-sync';
@@ -68,7 +67,7 @@ async function deliver(url: string, record: MonitoringRecord, fetcher: typeof fe
   }
 }
 
-async function sendPending(apiUrl: string, fetcher: typeof fetch, syncedFields: Set<number>): Promise<SyncResult> {
+async function sendPending(apiUrl: string, fetcher: typeof fetch): Promise<SyncResult> {
   const url = `${apiUrl.replace(/\/+$/, '')}/monitoring-records`;
   const records = await db.monitoringRecords.where('status').equals('pending').sortBy('createdAt');
 
@@ -76,8 +75,7 @@ async function sendPending(apiUrl: string, fetcher: typeof fetch, syncedFields: 
     const result = await deliver(url, record, fetcher);
     const pending = db.monitoringRecords.where('id').equals(record.id).and(({ status }) => status === 'pending');
     if (result === 'synced') {
-      const updated = await pending.modify({ status: 'synced', errorMessage: undefined, photo: undefined });
-      if (updated) syncedFields.add(record.fieldId);
+      await pending.modify({ status: 'synced', errorMessage: undefined, photo: undefined });
     } else if (result === 'retry') {
       await pending.modify((current) => {
         current.attempts++;
@@ -93,22 +91,19 @@ async function sendPending(apiUrl: string, fetcher: typeof fetch, syncedFields: 
 export async function synchronizeMonitoringRecords({
   apiUrl = process.env.NEXT_PUBLIC_API_URL,
   fetcher = globalThis.fetch.bind(globalThis),
-  onSynced,
 }: SyncOptions = {}): Promise<SyncResult> {
   if (!apiUrl) return 'unconfigured';
   if (running) return 'busy';
 
   running = true;
-  const syncedFields = new Set<number>();
   try {
     const locks = globalThis.navigator?.locks;
     if (locks) {
       return await locks.request(SYNC_LOCK_NAME, { ifAvailable: true }, (lock) =>
-        lock ? sendPending(apiUrl, fetcher, syncedFields) : 'busy');
+        lock ? sendPending(apiUrl, fetcher) : 'busy');
     }
-    return await sendPending(apiUrl, fetcher, syncedFields);
+    return await sendPending(apiUrl, fetcher);
   } finally {
     running = false;
-    if (syncedFields.size) onSynced?.([...syncedFields]);
   }
 }

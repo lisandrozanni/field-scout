@@ -1,208 +1,102 @@
 'use client';
 
-import {
-  useEffect,
-  useImperativeHandle,
-  useRef,
-  useState,
-  type ChangeEvent,
-  type ReactNode,
-  type Ref,
-  type SyntheticEvent,
-} from 'react';
+import { useEffect, useRef, useState, type SubmitEvent, type SyntheticEvent } from 'react';
 import type { useFieldContext } from '../../../lib/fields/use-field-context';
 import { resizeMonitoringPhoto } from '../../../lib/monitoring/monitoring-photo';
 import { pests, saveMonitoringRecord } from '../../../lib/monitoring/monitoring-records';
-import {
-  getSaveErrorMessage,
-  MAX_COUNT,
-  validateDraft,
-  type Draft,
-  type ErrorKey,
-  type Errors,
-  type Values,
-} from '../../../lib/monitoring/monitoring-validation';
-import { PhotoPreview, usePhotoSelection } from './photo-selection';
 import MonitoringDialog from './monitoring-dialog';
 
-export type MonitoringFormHandle = { openForField: (fieldId: number) => void };
-
-type FieldContext = ReturnType<typeof useFieldContext>;
-
-type Props = Pick<FieldContext, 'fields' | 'selectedFieldId' | 'detectionStatus'> & {
+type Props = Pick<ReturnType<typeof useFieldContext>, 'fields' | 'detectedFieldId' | 'detectionStatus'> & {
   onSaved: () => void;
-  ref?: Ref<MonitoringFormHandle>;
 };
 
-const CONFIRMATION_MS = 3500;
-
-const EMPTY_DRAFT: Draft = { fieldId: null, pest: '', count: '', observation: '' };
-
-const PHOTO_PREPARATION_ERROR = 'No se pudo preparar la foto. Quitala o probá con otra imagen.';
-
+const MAX_COUNT = 50;
 const INPUT_CLASS = 'mt-1 block w-full rounded-md border border-control-line bg-white px-3 py-2 text-base text-ink';
-const SECONDARY_BUTTON_CLASS = 'rounded-md border border-control-line bg-white px-3 py-2 text-sm font-medium';
-const OPEN_BUTTON_CLASS =
-  'absolute left-[max(0.75rem,env(safe-area-inset-left))] bottom-[max(2.4rem,env(safe-area-inset-bottom))] z-[610] rounded-full bg-brand px-4 py-2.5 text-sm font-semibold text-white shadow hover:bg-brand-hover';
-const CONFIRMATION_CLASS =
-  'absolute bottom-[max(5.75rem,calc(env(safe-area-inset-bottom)+3.4rem))] left-3 z-[610] rounded-md bg-brand px-3 py-2 text-sm text-white shadow';
-const FILE_INPUT_CLASS =
-  'mt-1 block w-full text-sm file:mr-2 file:rounded-md file:border-0 file:bg-control-tint file:px-3 file:py-2';
-const SUBMIT_CLASS =
-  'mt-4 w-full rounded-md bg-brand px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60';
+const BUTTON_CLASS = 'rounded-md border border-control-line bg-white px-3 py-2 text-sm font-medium';
 
-function getDetectionWarning(status: FieldContext['detectionStatus']): string | null {
-  if (status === 'ambiguous') return 'La ubicación es ambigua. Revisá el lote antes de guardar.';
-  if (status === 'outside') return 'Estás fuera de los lotes. Revisá el lote antes de guardar.';
-  return null;
-}
-
-function getFieldProps(name: ErrorKey, errors: Errors) {
-  const invalid = Boolean(errors[name]);
-  return {
-    'aria-invalid': invalid ? true : undefined,
-    'aria-describedby': invalid ? `monitoring-error-${name}` : undefined,
-  };
-}
-
-function useTransientFlag(durationMs: number) {
-  const [active, setActive] = useState(false);
+export default function MonitoringForm({ fields, detectedFieldId, detectionStatus, onSaved }: Props) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const form = useRef<HTMLFormElement>(null);
+  const fieldInput = useRef<HTMLSelectElement>(null);
+  const photoInput = useRef<HTMLInputElement>(null);
+  const writing = useRef(false);
+  const [saving, setSaving] = useState(false);
+  const [confirmed, setConfirmed] = useState(false);
+  const [error, setError] = useState('');
+  const [photoPreview, setPhotoPreview] = useState<string>();
 
   useEffect(() => {
-    if (!active) return;
-    const timer = window.setTimeout(() => setActive(false), durationMs);
-    return () => window.clearTimeout(timer);
-  }, [active, durationMs]);
+    if (photoPreview) return () => URL.revokeObjectURL(photoPreview);
+  }, [photoPreview]);
 
-  return [active, setActive] as const;
-}
-
-function FieldError({ name, errors }: { name: ErrorKey; errors: Errors }) {
-  const message = errors[name];
-  if (!message) return null;
-
-  return (
-    <p id={`monitoring-error-${name}`} role="alert" className="mt-1 text-xs text-red-800">
-      {message}
-    </p>
-  );
-}
-
-function Field({
-  id,
-  label,
-  name,
-  errors,
-  children,
-}: {
-  id: string;
-  label: string;
-  name?: ErrorKey;
-  errors: Errors;
-  children: ReactNode;
-}) {
-  return (
-    <div>
-      <label htmlFor={id}>{label}</label>
-      {children}
-      {name && <FieldError name={name} errors={errors} />}
-    </div>
-  );
-}
-
-export default function MonitoringForm({ fields, selectedFieldId, detectionStatus, onSaved, ref }: Props) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const writing = useRef(false);
-  const [draft, setDraft] = useState(EMPTY_DRAFT);
-  const [saving, setSaving] = useState(false);
-  const [confirmed, setConfirmed] = useTransientFlag(CONFIRMATION_MS);
-  const [errors, setErrors] = useState<Errors>({});
-  const { photo, inputRef: fileInputRef, select: selectPhoto, clear: clearPhoto } = usePhotoSelection();
-
-  const values: Values = { ...draft, fieldId: draft.fieldId ?? selectedFieldId?.toString() ?? '' };
-  const detectionWarning = getDetectionWarning(detectionStatus);
-
-  function clearErrors(...keys: ErrorKey[]) {
-    setErrors((current) => {
-      const next = { ...current };
-      for (const key of keys) next[key] = undefined;
-      return next;
-    });
-  }
-
-  function updateDraft(key: keyof Draft, value: string) {
-    setDraft((current) => ({ ...current, [key]: value }));
-    clearErrors(key, 'save');
-  }
-
-  function openForm(fieldId?: number) {
-    if (fieldId !== undefined) setDraft((current) => ({ ...current, fieldId: String(fieldId) }));
+  function openForm() {
     setConfirmed(false);
-    dialogRef.current?.showModal();
-  }
-
-  useImperativeHandle(ref, () => ({ openForField: openForm }), []);
-
-  function removePhoto() {
-    clearPhoto();
-    clearErrors('photo', 'save');
+    setError('');
+    setPhotoPreview(undefined);
+    form.current?.reset();
+    if (fieldInput.current) fieldInput.current.value = String(detectedFieldId ?? '');
+    dialog.current?.showModal();
   }
 
   function closeForm() {
     if (writing.current) return;
-    removePhoto();
-    setErrors({});
-    dialogRef.current?.close();
+    setPhotoPreview(undefined);
+    dialog.current?.close();
   }
 
-  function handleCancel(event: SyntheticEvent<HTMLDialogElement>) {
+  function cancelForm(event: SyntheticEvent<HTMLDialogElement>) {
+    if (event.target !== event.currentTarget) return;
     event.preventDefault();
     closeForm();
   }
 
-  function handlePhotoChange(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    selectPhoto(file);
-    clearErrors('photo', 'save');
+  function removePhoto() {
+    if (photoInput.current) photoInput.current.value = '';
+    setPhotoPreview(undefined);
   }
 
-  async function handleSubmit(event: SyntheticEvent<HTMLFormElement>) {
+  async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (writing.current) return;
 
-    const capturedAt = new Date().toISOString();
-    const { errors: validation, input } = validateDraft(values, fields);
-    setErrors(validation);
-    if (!input) return;
+    const data = new FormData(event.currentTarget);
+    const fieldId = Number(data.get('fieldId'));
+    const pest = pests.find((option) => option === data.get('pest'));
+    const count = Number(data.get('count'));
 
+    if (!data.get('fieldId') || !fields.some(({ id }) => id === fieldId) || !pest ||
+        !data.get('count') || !Number.isInteger(count) || count < 0 || count > MAX_COUNT) {
+      setError('Revisá el lote, la plaga y el conteo antes de guardar.');
+      return;
+    }
+
+    const capturedAt = new Date().toISOString();
+    const file = data.get('photo');
     writing.current = true;
     setSaving(true);
+    setError('');
     try {
-      let resized: Awaited<ReturnType<typeof resizeMonitoringPhoto>> | undefined;
-      if (photo) {
+      let photo: Awaited<ReturnType<typeof resizeMonitoringPhoto>> | undefined;
+      if (file instanceof File && file.name) {
         try {
-          resized = await resizeMonitoringPhoto(photo.file);
+          photo = await resizeMonitoringPhoto(file);
         } catch {
-          setErrors({ photo: PHOTO_PREPARATION_ERROR });
+          setError('No se pudo preparar la foto. Quitala o elegí otra.');
           return;
         }
       }
 
       await saveMonitoringRecord({
-        ...input,
-        observation: values.observation,
-        capturedAt,
-        ...(resized && { photo: resized }),
+        fieldId, pest, count, observation: String(data.get('observation') ?? ''), capturedAt, photo,
       });
-
-      removePhoto();
-      setDraft(EMPTY_DRAFT);
-      dialogRef.current?.close();
+      setPhotoPreview(undefined);
+      dialog.current?.close();
       setConfirmed(true);
       onSaved();
-    } catch (error) {
-      setErrors({ save: getSaveErrorMessage(error) });
+    } catch (failure) {
+      setError(failure instanceof Error && failure.name === 'QuotaExceededError'
+        ? 'No hay espacio suficiente. Podés quitar la foto y volver a intentar.'
+        : 'No se pudo guardar el registro en este dispositivo.');
     } finally {
       writing.current = false;
       setSaving(false);
@@ -211,110 +105,70 @@ export default function MonitoringForm({ fields, selectedFieldId, detectionStatu
 
   return (
     <>
-      <button type="button" onClick={() => openForm()} className={OPEN_BUTTON_CLASS}>
+      <button type="button" onClick={openForm}
+        className="absolute bottom-[max(2.4rem,env(safe-area-inset-bottom))] left-[max(0.75rem,env(safe-area-inset-left))] z-[610] rounded-full bg-brand px-4 py-2.5 text-sm font-semibold text-white shadow hover:bg-brand-hover">
         Nueva carga
       </button>
-
       {confirmed && (
-        <p role="status" className={CONFIRMATION_CLASS}>
+        <p role="status" className="absolute bottom-[max(5.75rem,calc(env(safe-area-inset-bottom)+3.4rem))] left-3 z-[610] rounded-md bg-brand px-3 py-2 text-sm text-white shadow">
           Registro guardado en este dispositivo.
         </p>
       )}
 
-      <MonitoringDialog ref={dialogRef} aria-labelledby="monitoring-title" onCancel={handleCancel}>
-        <form onSubmit={handleSubmit} noValidate aria-busy={saving}>
+      <MonitoringDialog ref={dialog} aria-labelledby="monitoring-title" onCancel={cancelForm}>
+        <form ref={form} onSubmit={submit} aria-busy={saving}>
           <div className="mb-4 flex items-center justify-between gap-3">
-            <h2 id="monitoring-title" className="text-lg font-semibold">
-              Nueva carga de monitoreo
-            </h2>
-            <button type="button" className={SECONDARY_BUTTON_CLASS} disabled={saving} onClick={closeForm}>
-              Cerrar
-            </button>
+            <h2 id="monitoring-title" className="text-lg font-semibold">Nueva carga de monitoreo</h2>
+            <button type="button" className={BUTTON_CLASS} disabled={saving} onClick={closeForm}>Cerrar</button>
           </div>
 
           <fieldset disabled={saving} className="space-y-3 text-sm">
-            {detectionWarning && (
-              <p className="rounded-md bg-amber-100 px-3 py-2 text-amber-950">{detectionWarning}</p>
+            {(detectionStatus === 'ambiguous' || detectionStatus === 'outside') && (
+              <p className="rounded-md bg-amber-100 px-3 py-2 text-amber-950">Revisá el lote antes de guardar.</p>
             )}
-
-            <Field id="monitoring-field" label="Lote" name="fieldId" errors={errors}>
-              <select
-                id="monitoring-field"
-                required
-                className={INPUT_CLASS}
-                value={values.fieldId}
-                {...getFieldProps('fieldId', errors)}
-                onChange={(event) => updateDraft('fieldId', event.target.value)}
-              >
+            <div>
+              <label htmlFor="monitoring-field">Lote</label>
+              <select id="monitoring-field" ref={fieldInput} name="fieldId" className={INPUT_CLASS} required>
                 <option value="">Elegir lote</option>
-                {fields.map(({ id, name }) => (
-                  <option key={id} value={id}>
-                    {name}
-                  </option>
-                ))}
+                {fields.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
               </select>
-            </Field>
-
-            <Field id="monitoring-pest" label="Plaga" name="pest" errors={errors}>
-              <select
-                id="monitoring-pest"
-                required
-                className={INPUT_CLASS}
-                value={values.pest}
-                {...getFieldProps('pest', errors)}
-                onChange={(event) => updateDraft('pest', event.target.value)}
-              >
+            </div>
+            <div>
+              <label htmlFor="monitoring-pest">Plaga</label>
+              <select id="monitoring-pest" name="pest" className={INPUT_CLASS} required>
                 <option value="">Elegir plaga</option>
-                {pests.map((pest) => (
-                  <option key={pest}>{pest}</option>
-                ))}
+                {pests.map((pest) => <option key={pest}>{pest}</option>)}
               </select>
-            </Field>
-
-            <Field id="monitoring-count" label="Conteo" name="count" errors={errors}>
-              <input
-                id="monitoring-count"
-                type="number"
-                inputMode="numeric"
-                min="0"
-                max={MAX_COUNT}
-                step="1"
-                required
-                className={INPUT_CLASS}
-                value={values.count}
-                {...getFieldProps('count', errors)}
-                onChange={(event) => updateDraft('count', event.target.value)}
-              />
-            </Field>
-
-            <Field id="monitoring-observation" label="Observación (opcional)" errors={errors}>
-              <textarea
-                id="monitoring-observation"
-                className={INPUT_CLASS}
-                rows={2}
-                value={values.observation}
-                onChange={(event) => updateDraft('observation', event.target.value)}
-              />
-            </Field>
-
-            <Field id="monitoring-photo" label="Foto (opcional)" name="photo" errors={errors}>
-              <input
-                id="monitoring-photo"
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                capture="environment"
-                className={FILE_INPUT_CLASS}
-                {...getFieldProps('photo', errors)}
-                onChange={handlePhotoChange}
-              />
-              {photo && <PhotoPreview photo={photo} buttonClassName={SECONDARY_BUTTON_CLASS} onRemove={removePhoto} />}
-            </Field>
+            </div>
+            <label className="block">Conteo
+              <input name="count" type="number" inputMode="numeric" min={0} max={MAX_COUNT} step={1}
+                className={INPUT_CLASS} required />
+            </label>
+            <div>
+              <label htmlFor="monitoring-observation">Observación (opcional)</label>
+              <textarea id="monitoring-observation" name="observation" className={INPUT_CLASS} rows={2} />
+            </div>
+            <div>
+              <label htmlFor="monitoring-photo">Foto (opcional)</label>
+              <input id="monitoring-photo" name="photo" ref={photoInput} type="file" accept="image/*" capture="environment"
+                className="mt-1 block w-full text-sm file:mr-2 file:rounded-md file:border-0 file:bg-control-tint file:px-3 file:py-2"
+                onChange={(event) => {
+                  const file = event.currentTarget.files?.[0];
+                  setPhotoPreview(file ? URL.createObjectURL(file) : undefined);
+                }} />
+              {photoPreview && (
+                <div className="mt-2 flex items-start gap-3">
+                  <img src={photoPreview} alt="Vista previa de la foto" className="max-h-32 max-w-[60%] rounded-md object-contain" />
+                  <button type="button" className="text-sm text-muted underline" onClick={removePhoto}>
+                    Quitar foto
+                  </button>
+                </div>
+              )}
+            </div>
           </fieldset>
-
-          <FieldError name="save" errors={errors} />
-
-          <button type="submit" disabled={saving} className={SUBMIT_CLASS}>
+          {error && <p role="alert" className="mt-2 text-sm text-red-800">{error}</p>}
+          <button type="submit" disabled={saving}
+            className="mt-4 w-full rounded-md bg-brand px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60">
             {saving ? 'Guardando…' : 'Guardar registro'}
           </button>
         </form>

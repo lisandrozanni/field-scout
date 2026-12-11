@@ -2,16 +2,14 @@
 
 import { useEffect, useRef } from 'react';
 import L from 'leaflet';
-import { longitudeNear } from '../../../lib/coordinates';
 import type { Field } from '../../../lib/fields/field-catalog';
-import type { FieldPosition } from '../../../lib/fields/field-position';
-import { offlineTileUrl, tileUrl } from '../../../lib/map/tiles';
+import { longitudeNear, type FieldPosition } from '../../../lib/fields/field-position';
 
 type Props = {
   fields: readonly Field[];
   position: FieldPosition | null;
   locationStatus: string;
-  selectedFieldId?: number;
+  detectedFieldId?: number;
   onFieldClick: (id: number) => void;
 };
 
@@ -83,7 +81,7 @@ function addPositionLayers(group: L.LayerGroup, position: FieldPosition, referen
     .addTo(group);
 }
 
-export default function FieldMap({ fields, position, locationStatus, selectedFieldId, onFieldClick }: Props) {
+export default function FieldMap({ fields, position, locationStatus, detectedFieldId, onFieldClick }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const fieldsGroupRef = useRef<L.GeoJSON | null>(null);
@@ -103,9 +101,8 @@ export default function FieldMap({ fields, position, locationStatus, selectedFie
     const map = L.map(containerRef.current).setView(INITIAL_CENTER, INITIAL_ZOOM);
     mapRef.current = map;
 
-    L.tileLayer(tileUrl, {
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: MAX_ZOOM,
-      crossOrigin: Boolean(offlineTileUrl),
       attribution: ATTRIBUTION,
     }).addTo(map);
 
@@ -139,9 +136,9 @@ export default function FieldMap({ fields, position, locationStatus, selectedFie
 
   useEffect(() => {
     for (const { id, crop } of fields) {
-      fieldLayersRef.current.get(id)?.setStyle(getFieldStyle(crop, id === selectedFieldId));
+      fieldLayersRef.current.get(id)?.setStyle(getFieldStyle(crop, id === detectedFieldId));
     }
-  }, [fields, selectedFieldId]);
+  }, [fields, detectedFieldId]);
 
   useEffect(() => {
     const group = positionGroupRef.current;

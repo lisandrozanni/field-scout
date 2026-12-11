@@ -1,3 +1,6 @@
+'use client';
+
+import { useEffect, useState } from 'react';
 import type { Feature, FeatureCollection, Polygon } from 'geojson';
 import { db } from '../db';
 
@@ -32,14 +35,7 @@ function toField({ properties, geometry }: FieldFeature): Field {
   return { id: properties.id, name: properties.name, crop: properties.crop, geometry };
 }
 
-export function storedFields() {
-  return db.transaction('r', db.fields, db.meta, async () => ({
-    fields: await db.fields.toArray(),
-    meta: await db.meta.get('fields'),
-  }));
-}
-
-export async function synchronizeFields(signal: AbortSignal) {
+async function synchronizeFields(signal: AbortSignal) {
   const apiUrl = process.env.NEXT_PUBLIC_API_URL;
   if (!apiUrl) return;
 
@@ -69,5 +65,63 @@ export async function synchronizeFields(signal: AbortSignal) {
     await db.fields.bulkPut(fields);
     await db.meta.put(meta);
   });
-  return storedFields();
+  return db.fields.toArray();
+}
+
+const FIELDS_SYNC_TIMEOUT_MS = 8000;
+
+export function useFieldsSync() {
+  const [online, setOnline] = useState<boolean>();
+  const [fields, setFields] = useState<Field[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    let request: AbortController | undefined;
+
+    const show = (fields: Field[]) => {
+      if (active) setFields(fields);
+    };
+
+    let queue = db.fields.toArray()
+      .then(show)
+      .catch(() => undefined);
+
+    const refresh = () => {
+      setOnline(navigator.onLine);
+
+      if (!navigator.onLine) {
+        request?.abort();
+        return;
+      }
+
+      queue = queue.then(async () => {
+        if (!active || !navigator.onLine) return;
+
+        request = new AbortController();
+        try {
+          const signal = AbortSignal.any([request.signal, AbortSignal.timeout(FIELDS_SYNC_TIMEOUT_MS)]);
+          const result = await synchronizeFields(signal);
+          if (result) show(result);
+        } catch {
+          return;
+        } finally {
+          request = undefined;
+        }
+      });
+    };
+
+    navigator.storage?.persist?.().catch(() => undefined);
+    window.addEventListener('online', refresh);
+    window.addEventListener('offline', refresh);
+    refresh();
+
+    return () => {
+      active = false;
+      request?.abort();
+      window.removeEventListener('online', refresh);
+      window.removeEventListener('offline', refresh);
+    };
+  }, []);
+
+  return { online, fields };
 }
