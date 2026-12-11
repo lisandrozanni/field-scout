@@ -1,7 +1,8 @@
 import { Transform, type TransformFnParams } from 'class-transformer';
 import { IsIn, IsInt, IsISO8601, IsOptional, IsString, IsUUID, Matches, Max, Min } from 'class-validator';
+import { MAX_FIELD_ID, MIN_FIELD_ID } from '../fields/field-id';
 
-const pests = ['Chinche', 'Isoca', 'Trips', 'Arañuela', 'Pulgón'] as const;
+const PESTS = ['Chinche', 'Isoca', 'Trips', 'Arañuela', 'Pulgón'] as const;
 
 function parseInteger({ value }: TransformFnParams): unknown {
   return typeof value === 'string' && /^-?\d+$/.test(value) ? Number(value) : value;
@@ -13,12 +14,12 @@ export class CreateMonitoringRecordDto {
 
   @Transform(parseInteger)
   @IsInt()
-  @Min(-2147483648)
-  @Max(2147483647)
+  @Min(MIN_FIELD_ID)
+  @Max(MAX_FIELD_ID)
   fieldId!: number;
 
-  @IsIn(pests)
-  pest!: (typeof pests)[number];
+  @IsIn(PESTS)
+  pest!: (typeof PESTS)[number];
 
   @Transform(parseInteger)
   @IsInt()

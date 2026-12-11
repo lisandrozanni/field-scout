@@ -20,30 +20,34 @@ import type { Request, Response } from 'express';
 import { CreateMonitoringRecordDto } from './create-monitoring-record.dto';
 import { MonitoringRecordsService } from './monitoring-records.service';
 
-const photoMimeType = /^image\/(?:jpeg|png|webp)$/;
-const photoLimit = 8 * 1024 * 1024;
+const PHOTO_MIME_TYPE = /^image\/(?:jpeg|png|webp)$/;
+const PHOTO_LIMIT_BYTES = 8 * 1024 * 1024;
+
+const PhotoUploadInterceptor = FileInterceptor('photo', {
+  limits: { fileSize: PHOTO_LIMIT_BYTES, files: 1 },
+  fileFilter: (_request, file, accept) => {
+    if (!PHOTO_MIME_TYPE.test(file.mimetype)) {
+      accept(new BadRequestException('photo must be a JPEG, PNG, or WebP image'), false);
+      return;
+    }
+    accept(null, true);
+  },
+});
+
+const optionalPhotoPipe = new ParseFilePipe({
+  fileIsRequired: false,
+  validators: [new FileTypeValidator({ fileType: PHOTO_MIME_TYPE, overrideMimeType: true })],
+});
 
 @Controller()
 export class MonitoringRecordsController {
   constructor(private readonly monitoringRecords: MonitoringRecordsService) {}
 
   @Post('monitoring-records')
-  @UseInterceptors(FileInterceptor('photo', {
-    limits: { fileSize: photoLimit, files: 1 },
-    fileFilter: (_request, file, accept) => {
-      if (!photoMimeType.test(file.mimetype)) {
-        accept(new BadRequestException('photo must be a JPEG, PNG, or WebP image'), false);
-        return;
-      }
-      accept(null, true);
-    },
-  }))
+  @UseInterceptors(PhotoUploadInterceptor)
   async create(
     @Body() body: CreateMonitoringRecordDto,
-    @UploadedFile(new ParseFilePipe({
-      fileIsRequired: false,
-      validators: [new FileTypeValidator({ fileType: photoMimeType, overrideMimeType: true })],
-    }))
+    @UploadedFile(optionalPhotoPipe)
     photo: Express.Multer.File | undefined,
     @Req() request: Request,
     @Res() response: Response,

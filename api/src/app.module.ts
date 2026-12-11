@@ -1,16 +1,10 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { databaseOptions } from './database/data-source';
-import { Field } from './fields/field.entity';
-import { FieldsController } from './fields/fields.controller';
+import { FieldsModule } from './fields/fields.module';
 import { MonitoringRecordsModule } from './monitoring-records/monitoring-records.module';
 
 @Module({
-  imports: [
-    TypeOrmModule.forRoot(databaseOptions),
-    TypeOrmModule.forFeature([Field]),
-    MonitoringRecordsModule,
-  ],
-  controllers: [FieldsController],
+  imports: [TypeOrmModule.forRoot(databaseOptions), FieldsModule, MonitoringRecordsModule],
 })
 export class AppModule {}
