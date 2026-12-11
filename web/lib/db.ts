@@ -1,7 +1,7 @@
 import Dexie, { type EntityTable } from 'dexie';
-import type { Field, FieldSync } from './fields';
-import type { FieldHistory } from './field-history';
-import type { MonitoringRecord } from './monitoring-records';
+import type { Field, FieldSync } from './fields/field-catalog';
+import type { FieldHistory } from './fields/field-history';
+import type { MonitoringRecord } from './monitoring/monitoring-records';
 
 export const db = new Dexie('field-scout') as Dexie & {
   fields: EntityTable<Field, 'id'>;

@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { synchronizeMonitoringRecords } from './monitoring-sync';
 
-const initialDelay = 5_000;
-const maxDelay = 5 * 60_000;
+const INITIAL_RETRY_DELAY_MS = 5_000;
+const RETRY_DELAY_FACTOR = 3;
+const MAX_RETRY_DELAY_MS = 5 * 60_000;
+const HISTORY_CHANNEL_NAME = 'field-scout:monitoring-history';
 
 export function useMonitoringSync() {
   const [syncing, setSyncing] = useState(false);
@@ -16,10 +18,19 @@ export function useMonitoringSync() {
     let active = true;
     let inProgress = false;
     let requested = false;
-    let delay = initialDelay;
+    let delay = INITIAL_RETRY_DELAY_MS;
     let timer: number | undefined;
 
-    const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('field-scout:monitoring-history') : null;
+    const channel = typeof BroadcastChannel === 'function'
+      ? new BroadcastChannel(HISTORY_CHANNEL_NAME)
+      : null;
+
+    function announceSyncedFields(fieldIds: number[]) {
+      if (!active) return;
+      invalidateHistory(fieldIds);
+      channel?.postMessage(fieldIds);
+    }
+
     const invalidateHistory = (fieldIds: number[]) => {
       if (!active) return;
       setHistoryRevisions((previous) => {
@@ -32,6 +43,10 @@ export function useMonitoringSync() {
       if (Array.isArray(event.data)) invalidateHistory(event.data.filter(Number.isInteger));
     });
 
+    function scheduleRetry(delayMs: number) {
+      timer = window.setTimeout(run, delayMs);
+    }
+
     function run() {
       if (!active || !navigator.onLine) return;
       if (inProgress) {
@@ -43,25 +58,30 @@ export function useMonitoringSync() {
       requested = false;
       inProgress = true;
       setSyncing(true);
-      void synchronizeMonitoringRecords({ onSynced: (fieldIds) => {
-        if (!active) return;
-        invalidateHistory(fieldIds);
-        channel?.postMessage(fieldIds);
-      } }).catch(() => 'retry' as const).then((result) => {
-        inProgress = false;
-        if (!active) return;
-        setSyncing(false);
+      void synchronizeMonitoringRecords({ onSynced: announceSyncedFields })
+        .catch(() => 'retry' as const)
+        .then((result) => {
+          inProgress = false;
+          if (!active) return;
+          setSyncing(false);
 
-        if (result === 'complete') {
-          delay = initialDelay;
-          if (requested) run();
-        } else if (navigator.onLine && result === 'retry') {
-          timer = window.setTimeout(run, delay);
-          delay = Math.min(delay * 3, maxDelay);
-        } else if (navigator.onLine && result === 'busy') {
-          timer = window.setTimeout(run, initialDelay);
-        }
-      });
+          if (result === 'complete') {
+            delay = INITIAL_RETRY_DELAY_MS;
+            if (requested) run();
+            return;
+          }
+          if (!navigator.onLine) return;
+
+          if (result === 'busy') {
+            scheduleRetry(INITIAL_RETRY_DELAY_MS);
+            return;
+          }
+
+          if (result === 'retry') {
+            scheduleRetry(delay);
+            delay = Math.min(delay * RETRY_DELAY_FACTOR, MAX_RETRY_DELAY_MS);
+          }
+        });
     }
 
     function pause() {

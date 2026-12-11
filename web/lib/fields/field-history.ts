@@ -13,6 +13,17 @@ export type FieldHistory = {
   records: ServerMonitoringRecord[];
 };
 
+function isValidRecord(record: ServerMonitoringRecord) {
+  return record &&
+    typeof record.id === 'string' &&
+    typeof record.pest === 'string' &&
+    Number.isFinite(record.count) &&
+    typeof record.capturedAt === 'string' &&
+    Number.isFinite(Date.parse(record.capturedAt)) &&
+    (record.observation == null || typeof record.observation === 'string') &&
+    (record.photoUrl == null || typeof record.photoUrl === 'string');
+}
+
 export async function fetchFieldHistory(fieldId: number, signal: AbortSignal): Promise<FieldHistory> {
   const apiUrl = process.env.NEXT_PUBLIC_API_URL;
   if (!apiUrl) throw new Error('API no configurada');
@@ -22,13 +33,10 @@ export async function fetchFieldHistory(fieldId: number, signal: AbortSignal): P
   });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const records: ServerMonitoringRecord[] = await response.json();
-  if (!Array.isArray(records) || records.some((record) => !record || typeof record.id !== 'string' ||
-      typeof record.pest !== 'string' || !Number.isFinite(record.count) ||
-      typeof record.capturedAt !== 'string' || !Number.isFinite(Date.parse(record.capturedAt)) ||
-      (record.observation != null && typeof record.observation !== 'string') ||
-      (record.photoUrl != null && typeof record.photoUrl !== 'string'))) {
+  if (!Array.isArray(records) || !records.every(isValidRecord)) {
     throw new Error('Historial inválido');
   }
+
   return { fieldId, records, updatedAt: new Date().toISOString() };
 }
 

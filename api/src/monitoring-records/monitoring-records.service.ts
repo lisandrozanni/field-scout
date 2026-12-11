@@ -13,10 +13,16 @@ type MonitoringRecord = Pick<CreateMonitoringRecordDto, 'id' | 'fieldId' | 'pest
   createdAt: Date;
 };
 
-const recordColumns = `
+const RECORD_COLUMNS = `
   id, field_id AS "fieldId", pest, count, observation, photo_path AS "photoPath",
   captured_at AS "capturedAt", created_at AS "createdAt"
 `;
+const CAPTURE_TIMESTAMP_ERROR_CODES = ['22007', '22008', '22009'];
+
+function capturedTimestamp(value: string) {
+  if (!value.includes('T')) return `${value}T00:00:00Z`;
+  return /(?:Z|[+-]\d{2}:?\d{2})$/.test(value) ? value : `${value}Z`;
+}
 
 function presentRecord({ photoPath, ...record }: MonitoringRecord) {
   return photoPath ? { ...record, photoUrl: `/uploads/${photoPath}` } : record;
@@ -32,26 +38,16 @@ export class MonitoringRecordsService {
     const id = input.id.toLowerCase();
     const extension = photo?.mimetype === 'image/jpeg' ? 'jpg' : photo?.mimetype.slice('image/'.length);
     const photoPath = photo ? `${id}-${randomUUID()}.${extension}` : null;
-    const capturedAt = input.capturedAt.includes('T') ? input.capturedAt : `${input.capturedAt}T00:00:00Z`;
-    const timestamp = /(?:Z|[+-]\d{2}:?\d{2})$/.test(capturedAt) ? capturedAt : `${capturedAt}Z`;
     let savedFile: string | undefined;
 
     try {
       return await this.database.transaction('READ COMMITTED', async (manager) => {
         await this.requireField(manager, input.fieldId, true);
-        const [inserted] = await manager.query<MonitoringRecord[]>(
-          `
-            INSERT INTO monitoring_records (id, field_id, pest, count, observation, photo_path, captured_at)
-            VALUES ($1, $2, $3, $4, $5, $6, $7)
-            ON CONFLICT (id) DO NOTHING
-            RETURNING ${recordColumns}
-          `,
-          [id, input.fieldId, input.pest, input.count, input.observation ?? null, photoPath, timestamp],
-        );
+        const inserted = await this.insertRecord(manager, input, id, photoPath);
 
         if (!inserted) {
           const [existing] = await manager.query<MonitoringRecord[]>(
-            `SELECT ${recordColumns} FROM monitoring_records WHERE id = $1`,
+            `SELECT ${RECORD_COLUMNS} FROM monitoring_records WHERE id = $1`,
             [id],
           );
           return { inserted: false, record: presentRecord(existing) };
@@ -76,7 +72,7 @@ export class MonitoringRecordsService {
           this.logger.error(`Failed to remove upload ${savedFile}`, cleanupError);
         });
       }
-      if (error instanceof QueryFailedError && ['22007', '22008', '22009'].includes(error.driverError.code)) {
+      if (error instanceof QueryFailedError && CAPTURE_TIMESTAMP_ERROR_CODES.includes(error.driverError.code)) {
         throw new BadRequestException('capturedAt must be a valid ISO 8601 date');
       }
       throw error;
@@ -87,13 +83,31 @@ export class MonitoringRecordsService {
     await this.requireField(this.database.manager, fieldId);
     const records = await this.database.query<MonitoringRecord[]>(
       `
-        SELECT ${recordColumns} FROM monitoring_records
+        SELECT ${RECORD_COLUMNS} FROM monitoring_records
         WHERE field_id = $1
         ORDER BY captured_at DESC, created_at DESC
       `,
       [fieldId],
     );
     return records.map(presentRecord);
+  }
+
+  private async insertRecord(
+    manager: EntityManager,
+    { fieldId, pest, count, observation, capturedAt }: CreateMonitoringRecordDto,
+    id: string,
+    photoPath: string | null,
+  ): Promise<MonitoringRecord | undefined> {
+    const [record] = await manager.query<MonitoringRecord[]>(
+      `
+        INSERT INTO monitoring_records (id, field_id, pest, count, observation, photo_path, captured_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7)
+        ON CONFLICT (id) DO NOTHING
+        RETURNING ${RECORD_COLUMNS}
+      `,
+      [id, fieldId, pest, count, observation ?? null, photoPath, capturedTimestamp(capturedAt)],
+    );
+    return record;
   }
 
   private async requireField(manager: EntityManager, fieldId: number, lock = false): Promise<void> {

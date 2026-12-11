@@ -11,5 +11,8 @@ export default function config(phase) {
     additionalPrecacheEntries: ['/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/icon-maskable.png', '/apple-touch-icon.png'].map(
       (url) => ({ url, revision: randomUUID() }),
     ),
-  })({});
+  })({
+    agentRules: false,
+    experimental: { agentUpgrade: false },
+  });
 }

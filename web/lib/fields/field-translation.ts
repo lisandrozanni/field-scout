@@ -1,6 +1,6 @@
 import { centroid } from '@turf/centroid';
 import type { FeatureCollection, Polygon } from 'geojson';
-import type { Field } from './fields';
+import type { Field } from './field-catalog';
 
 type Coordinate = [longitude: number, latitude: number];
 type Vector = [number, number, number];

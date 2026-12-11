@@ -3,8 +3,8 @@ import { circle } from '@turf/circle';
 import { difference } from '@turf/difference';
 import { pointToPolygonDistance } from '@turf/point-to-polygon-distance';
 import type { Polygon } from 'geojson';
-import { longitudeNear } from './coordinates';
-import type { Field } from './fields';
+import { longitudeNear } from '../coordinates';
+import type { Field } from './field-catalog';
 
 export type DetectionResult =
   | { status: 'assigned'; fieldId: number; candidates: number[] }

@@ -1,5 +1,22 @@
 @import 'tailwindcss';
 
+@theme {
+  --color-ink: #182b20;
+  --color-muted: #415445;
+  --color-surface: #f6f8f3;
+  --color-line: #cad6c8;
+  --color-control-line: #bacbb9;
+  --color-line-subtle: #dbe4d8;
+  --color-brand: #204c34;
+  --color-brand-hover: #2d6547;
+  --color-control-hover: #edf3eb;
+  --color-control-tint: #dbe9da;
+  --color-accent: #682292;
+  --color-accent-surface: #f1e8f5;
+  --color-status-online: #2d7544;
+  --color-status-offline: #a1680b;
+}
+
 :root {
   color-scheme: light;
 }
@@ -7,7 +24,7 @@
 body {
   margin: 0;
   background: #e4ebe0;
-  color: #182b20;
+  color: var(--color-ink);
 }
 
 .status-bar {

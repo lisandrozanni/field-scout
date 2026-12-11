@@ -1,11 +1,16 @@
-import { db } from './db';
+import { db } from '../db';
 import type { MonitoringRecord } from './monitoring-records';
 
 type SyncResult = 'complete' | 'retry' | 'busy' | 'unconfigured';
 type Delivery = 'synced' | 'retry' | { error: string };
+type SyncOptions = {
+  apiUrl?: string;
+  fetcher?: typeof fetch;
+  onSynced?: (fieldIds: number[]) => void;
+};
 
-const lockName = 'field-scout:monitoring-sync';
-const requestTimeout = 20_000;
+const SYNC_LOCK_NAME = 'field-scout:monitoring-sync';
+const REQUEST_TIMEOUT_MS = 20_000;
 let running = false;
 
 async function apiError(response: Response): Promise<string> {
@@ -24,7 +29,7 @@ async function apiError(response: Response): Promise<string> {
   return fallback;
 }
 
-async function deliver(url: string, record: MonitoringRecord, fetcher: typeof fetch): Promise<Delivery> {
+function createMonitoringForm(record: MonitoringRecord): FormData {
   const form = new FormData();
   form.set('id', record.id);
   form.set('fieldId', String(record.fieldId));
@@ -37,13 +42,22 @@ async function deliver(url: string, record: MonitoringRecord, fetcher: typeof fe
     form.set('photo', blob.type === mimeType ? blob : blob.slice(0, blob.size, mimeType), 'photo.jpg');
   }
 
+  return form;
+}
+
+function isPermanentClientError(status: number) {
+  return status >= 400 && status < 500 && status !== 408 && status !== 429;
+}
+
+async function deliver(url: string, record: MonitoringRecord, fetcher: typeof fetch): Promise<Delivery> {
+  const body = createMonitoringForm(record);
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), requestTimeout);
+  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
-    const response = await fetcher(url, { method: 'POST', body: form, signal: controller.signal });
+    const response = await fetcher(url, { method: 'POST', body, signal: controller.signal });
     const { status } = response;
     if (status === 201 || status === 200) return 'synced';
-    if (status >= 400 && status < 500 && status !== 408 && status !== 429) {
+    if (isPermanentClientError(status)) {
       return { error: await apiError(response) };
     }
     return 'retry';
@@ -65,7 +79,9 @@ async function sendPending(apiUrl: string, fetcher: typeof fetch, syncedFields: 
       const updated = await pending.modify({ status: 'synced', errorMessage: undefined, photo: undefined });
       if (updated) syncedFields.add(record.fieldId);
     } else if (result === 'retry') {
-      await pending.modify((current) => { current.attempts++; });
+      await pending.modify((current) => {
+        current.attempts++;
+      });
       return 'retry';
     } else {
       await pending.modify({ status: 'error', errorMessage: result.error });
@@ -78,7 +94,7 @@ export async function synchronizeMonitoringRecords({
   apiUrl = process.env.NEXT_PUBLIC_API_URL,
   fetcher = globalThis.fetch.bind(globalThis),
   onSynced,
-}: { apiUrl?: string; fetcher?: typeof fetch; onSynced?: (fieldIds: number[]) => void } = {}): Promise<SyncResult> {
+}: SyncOptions = {}): Promise<SyncResult> {
   if (!apiUrl) return 'unconfigured';
   if (running) return 'busy';
 
@@ -87,7 +103,7 @@ export async function synchronizeMonitoringRecords({
   try {
     const locks = globalThis.navigator?.locks;
     if (locks) {
-      return await locks.request(lockName, { ifAvailable: true }, (lock) =>
+      return await locks.request(SYNC_LOCK_NAME, { ifAvailable: true }, (lock) =>
         lock ? sendPending(apiUrl, fetcher, syncedFields) : 'busy');
     }
     return await sendPending(apiUrl, fetcher, syncedFields);

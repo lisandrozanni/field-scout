@@ -1,4 +1,4 @@
-import { db } from './db';
+import { db } from '../db';
 
 export const pests = ['Chinche', 'Isoca', 'Trips', 'Arañuela', 'Pulgón'] as const;
 export type Pest = (typeof pests)[number];

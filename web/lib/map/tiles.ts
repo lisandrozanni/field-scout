@@ -1,4 +1,8 @@
-import type { Field } from './fields';
+import type { Field } from '../fields/field-catalog';
+
+export const PRECACHE_MESSAGE_TYPE = 'PRECACHE_FIELD_TILES';
+export const PREFETCH_ZOOMS = [14, 15, 16, 17] as const;
+export const MIN_PREFETCH_ZOOM = PREFETCH_ZOOMS[0];
 
 const publicTiles = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const configuredTiles = process.env.NEXT_PUBLIC_OFFLINE_TILE_URL?.trim();
@@ -39,7 +43,7 @@ export function tileRanges(fields: Field[]): TileRange[] {
   }
   if (![west, east, south, north].every(Number.isFinite)) return [];
 
-  return [14, 15, 16, 17].map((zoom) => {
+  return PREFETCH_ZOOMS.map((zoom) => {
     const scale = 2 ** zoom;
     const index = (fraction: number) => Math.max(0, Math.min(scale - 1, Math.floor(fraction * scale)));
     const x = (longitude: number) => index((longitude + 180) / 360);
