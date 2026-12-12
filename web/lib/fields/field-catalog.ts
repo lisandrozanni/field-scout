@@ -58,7 +58,7 @@ async function synchronizeFields(signal: AbortSignal) {
     etag: response.headers.get('ETag'),
     syncedAt: new Date().toISOString(),
   };
-  signal.throwIfAborted();
+  if (signal.aborted) return;
   await db.transaction('rw', db.fields, db.meta, async () => {
     if ((await db.meta.get('fields'))?.syncedAt !== previous?.syncedAt) return;
     await db.fields.clear();
@@ -97,14 +97,16 @@ export function useFieldsSync() {
       queue = queue.then(async () => {
         if (!active || !navigator.onLine) return;
 
-        request = new AbortController();
+        const controller = new AbortController();
+        request = controller;
+        const timeout = window.setTimeout(() => controller.abort(), FIELDS_SYNC_TIMEOUT_MS);
         try {
-          const signal = AbortSignal.any([request.signal, AbortSignal.timeout(FIELDS_SYNC_TIMEOUT_MS)]);
-          const result = await synchronizeFields(signal);
+          const result = await synchronizeFields(controller.signal);
           if (result) show(result);
         } catch {
           return;
         } finally {
+          window.clearTimeout(timeout);
           request = undefined;
         }
       });
