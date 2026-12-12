@@ -12,3 +12,4 @@ db.version(1).stores({ fields: 'id', meta: 'id' });
 db.version(2).stores({ monitoringRecords: 'id, status' });
 
 db.version(3).stores({ monitoringRecords: 'id, status, fieldId', fieldHistory: 'fieldId' });
+db.version(4).stores({ monitoringRecords: 'id, status', fieldHistory: null });

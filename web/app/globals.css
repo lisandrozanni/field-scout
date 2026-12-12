@@ -28,9 +28,27 @@ body {
 }
 
 .status-bar {
-  padding-top: max(0.65rem, env(safe-area-inset-top));
+  padding-top: calc(0.65rem + env(safe-area-inset-top, 0px));
   padding-left: max(0.9rem, env(safe-area-inset-left));
   padding-right: max(0.9rem, env(safe-area-inset-right));
+}
+
+@supports (-webkit-touch-callout: none) {
+  @media (display-mode: standalone) {
+    .status-bar {
+      padding-top: calc(1.5rem + env(safe-area-inset-top, 0px));
+    }
+  }
+}
+
+.map-actions {
+  bottom: calc(2rem + env(safe-area-inset-bottom, 0px));
+  left: max(0.75rem, env(safe-area-inset-left, 0px));
+  right: max(0.75rem, env(safe-area-inset-right, 0px));
+}
+
+.map-action {
+  @apply pointer-events-auto shrink-0 rounded-full bg-brand px-4 py-2.5 text-sm font-semibold text-white shadow hover:bg-brand-hover;
 }
 
 .field-map.leaflet-container {

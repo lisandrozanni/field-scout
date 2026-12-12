@@ -13,7 +13,6 @@ export type Field = {
 
 export type FieldSync = {
   id: 'fields';
-  etag: string | null;
   syncedAt: string;
 };
 
@@ -41,11 +40,9 @@ async function synchronizeFields(signal: AbortSignal) {
 
   const previous = await db.meta.get('fields');
   const response = await fetch(`${apiUrl.replace(/\/+$/, '')}/fields`, {
-    headers: previous?.etag ? { 'If-None-Match': previous.etag } : {},
     cache: 'no-store',
     signal,
   });
-  if (response.status === 304) return;
   if (response.status !== 200) throw new Error(`HTTP ${response.status}`);
 
   const collection: FeatureCollection<Polygon, Omit<Field, 'geometry'>> = await response.json();
@@ -55,7 +52,6 @@ async function synchronizeFields(signal: AbortSignal) {
   const fields = collection.features.map(toField);
   const meta: FieldSync = {
     id: 'fields',
-    etag: response.headers.get('ETag'),
     syncedAt: new Date().toISOString(),
   };
   if (signal.aborted) return;

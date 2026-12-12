@@ -12,7 +12,7 @@ const photo = { blob: new Blob(['jpeg'], { type: 'image/jpeg' }), mimeType: 'ima
 function record(overrides: Partial<MonitoringRecord> = {}): MonitoringRecord {
   return {
     id: FIRST_ID, fieldId: 4, pest: 'Arañuela', count: 7, observation: 'En el borde',
-    capturedAt: CREATED_AT, createdAt: CREATED_AT, status: 'pending', attempts: 0, ...overrides,
+    capturedAt: CREATED_AT, createdAt: CREATED_AT, status: 'pending', ...overrides,
   };
 }
 
@@ -53,7 +53,7 @@ it('reenvía el mismo UUID si se corta la conexión antes de recibir la confirma
     .mockResolvedValueOnce(new Response(null, { status: 200 }));
 
   await expect(sync(fetcher)).resolves.toBe('retry');
-  expect(await db.monitoringRecords.get(FIRST_ID)).toMatchObject({ status: 'pending', attempts: 1, photo });
+  expect(await db.monitoringRecords.get(FIRST_ID)).toMatchObject({ status: 'pending', photo });
   await sync(fetcher);
   expect(fetcher.mock.calls.map(([, request]) => (request?.body as FormData).get('id'))).toEqual([FIRST_ID, FIRST_ID]);
   expect(await db.monitoringRecords.count()).toBe(1);
@@ -82,8 +82,8 @@ it.each([408, 429, 500])('un %i deja la carga pendiente y detiene la cola', asyn
 
   await expect(sync(fetcher)).resolves.toBe('retry');
   expect(fetcher).toHaveBeenCalledTimes(1);
-  expect(await db.monitoringRecords.get(FIRST_ID)).toMatchObject({ status: 'pending', attempts: 1 });
-  expect(await db.monitoringRecords.get(NEXT_ID)).toMatchObject({ status: 'pending', attempts: 0 });
+  expect(await db.monitoringRecords.get(FIRST_ID)).toEqual(record());
+  expect(await db.monitoringRecords.get(NEXT_ID)).toEqual(record({ id: NEXT_ID }));
 });
 
 it('hace un solo envío por registro ante dos corridas simultáneas', async () => {

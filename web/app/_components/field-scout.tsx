@@ -37,7 +37,7 @@ function StatusBar({
         <h1 className="font-semibold">Field Scout</h1>
         <span
           aria-hidden="true"
-          className={`size-2 rounded-full ${online === true ? 'bg-status-online' : 'bg-status-offline'}`}
+          className={`ml-1 mr-[-3px] size-2 rounded-full ${online === true ? 'bg-status-online' : 'bg-status-offline'}`}
         />
         <span role="status">{getConnectionLabel(online)}</span>
       </div>
@@ -118,8 +118,10 @@ export default function FieldScout() {
           detectedFieldId={context.detectedFieldId}
           onFieldClick={setHistoryFieldId}
         />
-        <DebugPanel {...context} hasFields={fields.length > 0} />
-        <MonitoringForm {...context} onSaved={syncNow} />
+        <div className="map-actions pointer-events-none absolute top-3 z-[610] flex items-end justify-between gap-2">
+          <MonitoringForm {...context} onSaved={syncNow} />
+          <DebugPanel {...context} hasFields={fields.length > 0} />
+        </div>
         {historyField && (
           <FieldHistoryPanel
             key={historyField.id}

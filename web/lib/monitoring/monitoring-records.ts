@@ -12,7 +12,6 @@ export type MonitoringRecord = {
   capturedAt: string;
   status: 'pending' | 'synced' | 'error';
   errorMessage?: string;
-  attempts: number;
   createdAt: string;
   photo?: { blob: Blob; mimeType: string };
 };
@@ -34,12 +33,6 @@ export function saveMonitoringRecord(record: NewRecord) {
     ...record,
     id: createId(),
     status: 'pending',
-    attempts: 0,
     createdAt: new Date().toISOString(),
   });
-}
-
-export async function retryMonitoringRecord(id: string) {
-  await db.monitoringRecords.where('id').equals(id).and(({ status }) => status === 'error')
-    .modify({ status: 'pending', errorMessage: undefined });
 }

@@ -99,6 +99,7 @@ export default function FieldMap({ fields, position, locationStatus, detectedFie
     if (!containerRef.current) return;
 
     const map = L.map(containerRef.current).setView(INITIAL_CENTER, INITIAL_ZOOM);
+    map.attributionControl.setPrefix(false);
     mapRef.current = map;
 
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {

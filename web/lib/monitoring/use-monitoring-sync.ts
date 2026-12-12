@@ -3,10 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { synchronizeMonitoringRecords } from './monitoring-sync';
 
-const INITIAL_RETRY_DELAY_MS = 5_000;
-const RETRY_DELAY_FACTOR = 3;
-const MAX_RETRY_DELAY_MS = 5 * 60_000;
-
 export function useMonitoringSync() {
   const [syncing, setSyncing] = useState(false);
   const runRef = useRef<(() => void) | null>(null);
@@ -16,12 +12,6 @@ export function useMonitoringSync() {
     let active = true;
     let inProgress = false;
     let requested = false;
-    let delay = INITIAL_RETRY_DELAY_MS;
-    let timer: number | undefined;
-
-    function scheduleRetry(delayMs: number) {
-      timer = window.setTimeout(run, delayMs);
-    }
 
     function run() {
       if (!active || !navigator.onLine) return;
@@ -30,50 +20,26 @@ export function useMonitoringSync() {
         return;
       }
 
-      window.clearTimeout(timer);
       requested = false;
       inProgress = true;
       setSyncing(true);
-      void synchronizeMonitoringRecords()
-        .catch(() => 'retry' as const)
-        .then((result) => {
+      synchronizeMonitoringRecords()
+        .catch(() => undefined)
+        .finally(() => {
           inProgress = false;
           if (!active) return;
           setSyncing(false);
-
-          if (result === 'complete') {
-            delay = INITIAL_RETRY_DELAY_MS;
-            if (requested) run();
-            return;
-          }
-          if (!navigator.onLine) return;
-
-          if (result === 'busy') {
-            scheduleRetry(INITIAL_RETRY_DELAY_MS);
-            return;
-          }
-
-          if (result === 'retry') {
-            scheduleRetry(delay);
-            delay = Math.min(delay * RETRY_DELAY_FACTOR, MAX_RETRY_DELAY_MS);
-          }
+          if (requested) run();
         });
-    }
-
-    function pause() {
-      window.clearTimeout(timer);
     }
 
     runRef.current = run;
     window.addEventListener('online', run);
-    window.addEventListener('offline', pause);
     run();
     return () => {
       active = false;
       runRef.current = null;
-      pause();
       window.removeEventListener('online', run);
-      window.removeEventListener('offline', pause);
     };
   }, []);
 

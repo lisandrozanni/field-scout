@@ -105,12 +105,11 @@ export default function MonitoringForm({ fields, detectedFieldId, detectionStatu
 
   return (
     <>
-      <button type="button" onClick={openForm}
-        className="absolute bottom-[max(2.4rem,env(safe-area-inset-bottom))] left-[max(0.75rem,env(safe-area-inset-left))] z-[610] rounded-full bg-brand px-4 py-2.5 text-sm font-semibold text-white shadow hover:bg-brand-hover">
+      <button type="button" onClick={openForm} className="map-action">
         Nueva carga
       </button>
       {confirmed && (
-        <p role="status" className="absolute bottom-[max(5.75rem,calc(env(safe-area-inset-bottom)+3.4rem))] left-3 z-[610] rounded-md bg-brand px-3 py-2 text-sm text-white shadow">
+        <p role="status" className="absolute bottom-12 left-0 z-10 rounded-md bg-brand px-3 py-2 text-sm text-white shadow">
           Registro guardado en este dispositivo.
         </p>
       )}

@@ -1,7 +1,6 @@
 import { booleanIntersects } from '@turf/boolean-intersects';
 import { circle } from '@turf/circle';
 import { difference } from '@turf/difference';
-import { pointToPolygonDistance } from '@turf/point-to-polygon-distance';
 import type { Polygon } from 'geojson';
 import { longitudeNear } from './field-position';
 import type { Field } from './field-catalog';
@@ -43,9 +42,5 @@ export function detectField({ lat, lon, accuracy }: Position, fields: readonly P
     return { status: 'ambiguous', candidates: [id] };
   }
 
-  const candidates = matches
-    .map(({ id, polygon }) => ({ id, distance: Math.max(0, pointToPolygonDistance(center, polygon, { units: 'meters' })) }))
-    .sort((left, right) => left.distance - right.distance || left.id - right.id)
-    .map(({ id }) => id);
-  return { status: 'ambiguous', candidates };
+  return { status: 'ambiguous', candidates: matches.map(({ id }) => id) };
 }

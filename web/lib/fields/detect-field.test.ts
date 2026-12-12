@@ -18,7 +18,7 @@ it.each([
   { name: 'centro de La Loma 1', position: center, result: { status: 'assigned', fieldId: 1, candidates: [1] } },
   { name: 'borde de La Loma 1 y 2', position: { ...center, lon: -61.1799, accuracy: 30 }, result: { status: 'ambiguous', candidates: [1, 2] } },
   { name: 'centro de Callejón', position: narrow, result: { status: 'assigned', fieldId: 4, candidates: [4] } },
-  { name: 'Callejón con GPS impreciso', position: { ...narrow, accuracy: 100 }, result: { status: 'ambiguous', candidates: [4, 2] } },
+  { name: 'Callejón con GPS impreciso', position: { ...narrow, accuracy: 100 }, result: { status: 'ambiguous', candidates: [2, 4] } },
   { name: 'camino entre lotes', position: { lat: -27.2104, lon: -61.1750, accuracy: 10 }, result: { status: 'outside', candidates: [] } },
 ])('$name', ({ position, result }) => {
   expect(detectField(position, fields)).toEqual(result);

@@ -29,7 +29,6 @@ function photoAddress(path: string) {
 export default function FieldHistoryPanel({ field, online, onClose }: Props) {
   const [records, setRecords] = useState<Record[]>();
   const [failed, setFailed] = useState(false);
-  const [retry, setRetry] = useState(0);
   const fieldId = field.id;
 
   useEffect(() => {
@@ -57,9 +56,9 @@ export default function FieldHistoryPanel({ field, online, onClose }: Props) {
       }
     }
 
-    void loadHistory();
+    loadHistory();
     return () => controller.abort();
-  }, [fieldId, online, retry]);
+  }, [fieldId, online]);
 
   return (
     <section aria-labelledby="field-history-title"
@@ -75,10 +74,7 @@ export default function FieldHistoryPanel({ field, online, onClose }: Props) {
         <h3 className="text-sm font-semibold">Historial del lote</h3>
         {!online && <p className="mt-1 text-sm text-muted">El historial requiere conexión.</p>}
         {online && failed && (
-          <div className="mt-1 flex flex-wrap items-center gap-2">
-            <p role="alert" className="text-sm text-red-900">No se pudo cargar el historial.</p>
-            <button type="button" className={BUTTON_CLASS} onClick={() => setRetry((value) => value + 1)}>Reintentar</button>
-          </div>
+          <p role="alert" className="mt-1 text-sm text-red-900">No se pudo cargar el historial.</p>
         )}
         {online && !failed && !records && <p role="status" className="mt-1 text-sm">Cargando historial…</p>}
         {online && records?.length === 0 && <p className="mt-1 text-sm">Sin monitoreos para este lote</p>}

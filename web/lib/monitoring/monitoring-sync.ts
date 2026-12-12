@@ -73,14 +73,11 @@ async function sendPending(apiUrl: string, fetcher: typeof fetch): Promise<SyncR
 
   for (const record of records) {
     const result = await deliver(url, record, fetcher);
+    if (result === 'retry') return 'retry';
+
     const pending = db.monitoringRecords.where('id').equals(record.id).and(({ status }) => status === 'pending');
     if (result === 'synced') {
       await pending.modify({ status: 'synced', errorMessage: undefined, photo: undefined });
-    } else if (result === 'retry') {
-      await pending.modify((current) => {
-        current.attempts++;
-      });
-      return 'retry';
     } else {
       await pending.modify({ status: 'error', errorMessage: result.error });
     }

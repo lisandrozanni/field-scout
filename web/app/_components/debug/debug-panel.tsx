@@ -39,9 +39,6 @@ const BUTTON_CLASS =
   'rounded-md border border-control-line bg-white px-3 py-2 text-sm font-medium hover:bg-control-hover disabled:opacity-50';
 const SELECT_CLASS = 'mt-1 w-full rounded border border-control-line bg-white p-2';
 const INPUT_CLASS = 'mt-1 w-full min-w-0 rounded border border-control-line bg-white px-2 py-1.5';
-const TOGGLE_CLASS =
-  'pointer-events-auto rounded-full bg-brand px-4 py-2.5 text-sm font-semibold text-white shadow hover:bg-brand-hover';
-
 function parsePosition(draft: Draft): FieldPosition | null {
   if (Object.values(draft).some((value) => !value.trim())) return null;
 
@@ -111,12 +108,12 @@ export default function DebugPanel({
   }
 
   return (
-    <div className="pointer-events-none absolute inset-x-3 top-3 bottom-[max(2.4rem,env(safe-area-inset-bottom))] z-[600] flex flex-col items-end justify-end gap-2">
+    <>
       {open && (
         <aside
           id="debug-panel"
           aria-label="Panel de depuración"
-          className="pointer-events-auto w-full max-w-sm overflow-auto rounded-lg border border-line bg-surface p-4 shadow-lg"
+          className="pointer-events-auto absolute right-0 bottom-12 max-h-[calc(100%-3rem)] w-full max-w-sm overflow-auto rounded-lg border border-line bg-surface p-4 shadow-lg"
         >
           <h2 className="mb-3 text-sm font-semibold">Panel de depuración</h2>
 
@@ -193,10 +190,10 @@ export default function DebugPanel({
         aria-expanded={open}
         aria-controls="debug-panel"
         onClick={() => setOpen((current) => !current)}
-        className={TOGGLE_CLASS}
+        className="map-action"
       >
         {open ? 'Cerrar depuración' : 'Depuración'}
       </button>
-    </div>
+    </>
   );
 }

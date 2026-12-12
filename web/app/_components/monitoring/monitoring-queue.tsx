@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { formatDateTime } from '../../../lib/format-date-time';
 import { db } from '../../../lib/db';
 import type { Field } from '../../../lib/fields/field-catalog';
-import { retryMonitoringRecord, type MonitoringRecord } from '../../../lib/monitoring/monitoring-records';
+import type { MonitoringRecord } from '../../../lib/monitoring/monitoring-records';
 import MonitoringDialog from './monitoring-dialog';
 
 type Props = {
@@ -22,8 +22,6 @@ const STATE_LABELS: Record<RecordStatus, { label: string; color: string }> = {
   synced: { label: 'Sincronizado', color: 'bg-emerald-100 text-emerald-950' },
   error: { label: 'Error', color: 'bg-red-100 text-red-900' },
 };
-
-const RETRY_FAILED_MESSAGE = 'No se pudo volver a poner la carga en espera.';
 
 const BUTTON_CLASS =
   'rounded-md border border-control-line bg-white px-2.5 py-1.5 text-xs font-medium hover:bg-control-hover disabled:opacity-50';
@@ -59,53 +57,7 @@ async function getMonitoringRecords() {
   return sorted.reverse();
 }
 
-function useRetry(recordId: MonitoringRecord['id'], syncNow: () => void) {
-  const [retrying, setRetrying] = useState(false);
-  const [failed, setFailed] = useState(false);
-
-  async function retry() {
-    setRetrying(true);
-    setFailed(false);
-    try {
-      await retryMonitoringRecord(recordId);
-      syncNow();
-    } catch {
-      setFailed(true);
-    } finally {
-      setRetrying(false);
-    }
-  }
-
-  return { retrying, failed, retry };
-}
-
-function RetrySection({ record, syncNow }: { record: MonitoringRecord; syncNow: () => void }) {
-  const { retrying, failed, retry } = useRetry(record.id, syncNow);
-
-  return (
-    <div className="mt-2 space-y-1.5">
-      {record.errorMessage && <p className="break-words text-xs text-red-900">{record.errorMessage}</p>}
-      <button type="button" className={BUTTON_CLASS} disabled={retrying} onClick={() => void retry()}>
-        Reintentar
-      </button>
-      {failed && (
-        <p role="alert" className="text-xs text-red-900">
-          {RETRY_FAILED_MESSAGE}
-        </p>
-      )}
-    </div>
-  );
-}
-
-function MonitoringItem({
-  record,
-  name,
-  syncNow,
-}: {
-  record: MonitoringRecord;
-  name: string;
-  syncNow: () => void;
-}) {
+function MonitoringItem({ record, name }: { record: MonitoringRecord; name: string }) {
   const status = STATE_LABELS[record.status];
 
   return (
@@ -120,12 +72,14 @@ function MonitoringItem({
       <time className="block text-xs text-muted" dateTime={record.capturedAt}>
         {formatDateTime(record.capturedAt)}
       </time>
-      {record.status === 'error' && <RetrySection record={record} syncNow={syncNow} />}
+      {record.status === 'error' && record.errorMessage && (
+        <p className="mt-2 break-words text-xs text-red-900">{record.errorMessage}</p>
+      )}
     </li>
   );
 }
 
-function MonitoringList({ fields, syncNow }: Pick<Props, 'fields' | 'syncNow'>) {
+function MonitoringList({ fields }: Pick<Props, 'fields'>) {
   const records = useMonitoringRecords();
   const fieldNames = useMemo(() => new Map(fields.map(({ id, name }) => [id, name])), [fields]);
 
@@ -145,7 +99,6 @@ function MonitoringList({ fields, syncNow }: Pick<Props, 'fields' | 'syncNow'>) 
           key={record.id}
           record={record}
           name={fieldNames.get(record.fieldId) ?? `Lote #${record.fieldId}`}
-          syncNow={syncNow}
         />
       ))}
     </ul>
@@ -182,7 +135,7 @@ export default function MonitoringQueue({ fields, online, syncing, syncNow }: Pr
             Cerrar
           </button>
         </div>
-        {open && <MonitoringList fields={fields} syncNow={syncNow} />}
+        {open && <MonitoringList fields={fields} />}
       </MonitoringDialog>
     </div>
   );
