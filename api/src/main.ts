@@ -8,7 +8,7 @@ import { uploadsDirectory } from './uploads.config';
 async function bootstrap(): Promise<void> {
   await mkdir(uploadsDirectory, { recursive: true });
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
-  app.enableCors({ exposedHeaders: ['ETag'] });
+  app.enableCors();
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
   app.useStaticAssets(uploadsDirectory, {
     prefix: '/uploads/',
