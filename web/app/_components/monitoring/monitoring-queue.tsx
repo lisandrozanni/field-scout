@@ -26,7 +26,7 @@ const STATE_LABELS: Record<RecordStatus, { label: string; color: string }> = {
 const BUTTON_CLASS =
   'rounded-md border border-control-line bg-white px-2.5 py-1.5 text-xs font-medium hover:bg-control-hover disabled:opacity-50';
 
-type RecordsResult = { value: MonitoringRecord[] } | { error: unknown };
+type RecordsResult = MonitoringRecord[] | 'error';
 
 function useMonitoringRecords() {
   const [result, setResult] = useState<RecordsResult>();
@@ -35,10 +35,10 @@ function useMonitoringRecords() {
     let active = true;
     const subscription = liveQuery(getMonitoringRecords).subscribe({
       next(value) {
-        if (active) setResult({ value });
+        if (active) setResult(value);
       },
-      error(error: unknown) {
-        if (active) setResult({ error });
+      error() {
+        if (active) setResult('error');
       },
     });
 
@@ -48,8 +48,7 @@ function useMonitoringRecords() {
     };
   }, []);
 
-  if (result && 'error' in result) throw result.error;
-  return result?.value;
+  return result;
 }
 
 async function getMonitoringRecords() {
@@ -83,6 +82,9 @@ function MonitoringList({ fields }: Pick<Props, 'fields'>) {
   const records = useMonitoringRecords();
   const fieldNames = useMemo(() => new Map(fields.map(({ id, name }) => [id, name])), [fields]);
 
+  if (records === 'error') {
+    return <p role="alert" className="py-3 text-sm text-red-900">No se pudieron leer las cargas guardadas.</p>;
+  }
   if (!records) {
     return (
       <p role="status" className="py-3 text-sm">
@@ -108,6 +110,19 @@ function MonitoringList({ fields }: Pick<Props, 'fields'>) {
 export default function MonitoringQueue({ fields, online, syncing, syncNow }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
+  const [hasPending, setHasPending] = useState(false);
+
+  useEffect(() => {
+    const subscription = liveQuery(async () => {
+      const count = await db.monitoringRecords.where('status').equals('pending').limit(1).count();
+      return count > 0;
+    }).subscribe({
+      next: setHasPending,
+      error: () => setHasPending(false),
+    });
+
+    return () => subscription.unsubscribe();
+  }, []);
 
   function openList() {
     dialogRef.current?.showModal();
@@ -119,7 +134,7 @@ export default function MonitoringQueue({ fields, online, syncing, syncNow }: Pr
       <button type="button" className={BUTTON_CLASS} onClick={openList}>
         Cargas
       </button>
-      <button type="button" className={BUTTON_CLASS} disabled={!online || syncing} onClick={syncNow}>
+      <button type="button" className={BUTTON_CLASS} disabled={!online || !hasPending || syncing} onClick={syncNow}>
         {syncing ? 'Sincronizando…' : 'Sincronizar ahora'}
       </button>
       <MonitoringDialog
