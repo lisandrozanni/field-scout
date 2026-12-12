@@ -34,12 +34,11 @@ export function detectField({ lat, lon, accuracy }: Position, fields: readonly P
 
   if (matches.length === 1) {
     const [{ id, polygon }] = matches;
-    const outside = difference({
+    const uncoveredArea = difference({
       type: 'FeatureCollection',
       features: [uncertainty, { type: 'Feature', geometry: polygon, properties: {} }],
     });
-    if (!outside) return { status: 'assigned', fieldId: id, candidates: [id] };
-    return { status: 'ambiguous', candidates: [id] };
+    if (!uncoveredArea) return { status: 'assigned', fieldId: id, candidates: [id] };
   }
 
   return { status: 'ambiguous', candidates: matches.map(({ id }) => id) };

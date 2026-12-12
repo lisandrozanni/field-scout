@@ -50,9 +50,9 @@ export function listRecords(manager: EntityManager, fieldId: number): Promise<Mo
   );
 }
 
-export async function fieldExists(manager: EntityManager, fieldId: number, lock: boolean): Promise<boolean> {
+export async function fieldExists(manager: EntityManager, fieldId: number, lockForReference: boolean): Promise<boolean> {
   const [field] = await manager.query<{ id: number }[]>(
-    `SELECT id FROM fields WHERE id = $1 ${lock ? 'FOR KEY SHARE' : ''}`,
+    `SELECT id FROM fields WHERE id = $1 ${lockForReference ? 'FOR KEY SHARE' : ''}`,
     [fieldId],
   );
   return field !== undefined;

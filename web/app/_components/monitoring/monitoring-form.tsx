@@ -60,12 +60,16 @@ export default function MonitoringForm({ fields, detectedFieldId, detectionStatu
     if (writing.current) return;
 
     const data = new FormData(event.currentTarget);
-    const fieldId = Number(data.get('fieldId'));
-    const pest = pests.find((option) => option === data.get('pest'));
-    const count = Number(data.get('count'));
+    const fieldValue = data.get('fieldId');
+    const pestValue = data.get('pest');
+    const countValue = data.get('count');
+    const fieldId = Number(fieldValue);
+    const pest = pests.find((option) => option === pestValue);
+    const count = Number(countValue);
+    const validField = Boolean(fieldValue) && fields.some(({ id }) => id === fieldId);
+    const validCount = Boolean(countValue) && Number.isInteger(count) && count >= 0 && count <= MAX_COUNT;
 
-    if (!data.get('fieldId') || !fields.some(({ id }) => id === fieldId) || !pest ||
-        !data.get('count') || !Number.isInteger(count) || count < 0 || count > MAX_COUNT) {
+    if (!validField || !pest || !validCount) {
       setError('Revisá el lote, la plaga y el conteo antes de guardar.');
       return;
     }

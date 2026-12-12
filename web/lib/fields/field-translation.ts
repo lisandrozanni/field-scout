@@ -3,7 +3,7 @@ import type { FeatureCollection, Polygon } from 'geojson';
 import type { Field } from './field-catalog';
 
 type Coordinate = [longitude: number, latitude: number];
-type Vector = [number, number, number];
+type Vector = [x: number, y: number, z: number];
 
 export type FieldTranslation = { from: Coordinate; to: Coordinate };
 
@@ -18,14 +18,19 @@ export function fieldTranslation(fields: Field[], to: Coordinate): FieldTranslat
 
 const radiansPerDegree = Math.PI / 180;
 
-function localBasis([longitude, latitude]: Coordinate): [Vector, Vector, Vector] {
+function localBasis([longitude, latitude]: Coordinate): { east: Vector; north: Vector; up: Vector } {
   const lon = longitude * radiansPerDegree;
   const lat = latitude * radiansPerDegree;
-  return [
-    [-Math.sin(lon), Math.cos(lon), 0],
-    [-Math.sin(lat) * Math.cos(lon), -Math.sin(lat) * Math.sin(lon), Math.cos(lat)],
-    [Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)],
-  ];
+  const sinLon = Math.sin(lon);
+  const cosLon = Math.cos(lon);
+  const sinLat = Math.sin(lat);
+  const cosLat = Math.cos(lat);
+
+  return {
+    east: [-sinLon, cosLon, 0],
+    north: [-sinLat * cosLon, -sinLat * sinLon, cosLat],
+    up: [cosLat * cosLon, cosLat * sinLon, sinLat],
+  };
 }
 
 function dot(left: Vector, right: Vector) {
@@ -33,22 +38,24 @@ function dot(left: Vector, right: Vector) {
 }
 
 export function translateFields(fields: Field[], { from, to }: FieldTranslation): Field[] {
-  const [sourceEast, sourceNorth, sourceUp] = localBasis(from);
-  const [targetEast, targetNorth, targetUp] = localBasis(to);
+  const sourceBasis = localBasis(from);
+  const targetBasis = localBasis(to);
 
   return fields.map((field) => ({
     ...field,
     geometry: {
       type: 'Polygon',
       coordinates: field.geometry.coordinates.map((ring) => ring.map(([longitude, latitude, ...rest]) => {
-        const [, , vector] = localBasis([longitude, latitude]);
-        const east = dot(vector, sourceEast);
-        const north = dot(vector, sourceNorth);
-        const up = dot(vector, sourceUp);
-        const x = east * targetEast[0] + north * targetNorth[0] + up * targetUp[0];
-        const y = east * targetEast[1] + north * targetNorth[1] + up * targetUp[1];
-        const z = east * targetEast[2] + north * targetNorth[2] + up * targetUp[2];
-        return [Math.atan2(y, x) / radiansPerDegree, Math.atan2(z, Math.hypot(x, y)) / radiansPerDegree, ...rest];
+        const { up: radialVector } = localBasis([longitude, latitude]);
+        const east = dot(radialVector, sourceBasis.east);
+        const north = dot(radialVector, sourceBasis.north);
+        const up = dot(radialVector, sourceBasis.up);
+        const x = east * targetBasis.east[0] + north * targetBasis.north[0] + up * targetBasis.up[0];
+        const y = east * targetBasis.east[1] + north * targetBasis.north[1] + up * targetBasis.up[1];
+        const z = east * targetBasis.east[2] + north * targetBasis.north[2] + up * targetBasis.up[2];
+        const translatedLongitude = Math.atan2(y, x) / radiansPerDegree;
+        const translatedLatitude = Math.atan2(z, Math.hypot(x, y)) / radiansPerDegree;
+        return [translatedLongitude, translatedLatitude, ...rest];
       })),
     },
   }));

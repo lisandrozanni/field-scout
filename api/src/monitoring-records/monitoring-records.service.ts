@@ -15,7 +15,7 @@ function capturedTimestamp(value: string) {
   return /(?:Z|[+-]\d{2}:?\d{2})$/.test(value) ? value : `${value}Z`;
 }
 
-function createPhotoPath(id: string, mimeType: string): string {
+function createPhotoName(id: string, mimeType: string): string {
   const extension = mimeType === 'image/jpeg' ? 'jpg' : mimeType.slice('image/'.length);
   return `${id}-${randomUUID()}.${extension}`;
 }
@@ -32,32 +32,32 @@ export class MonitoringRecordsService {
 
   async create(input: CreateMonitoringRecordDto, photo?: Express.Multer.File) {
     const id = input.id.toLowerCase();
-    const photoPath = photo ? createPhotoPath(id, photo.mimetype) : null;
-    let savedFile: string | undefined;
+    const photoName = photo ? createPhotoName(id, photo.mimetype) : null;
+    let photoPathToCleanUp: string | undefined;
 
     try {
       return await this.database.transaction('READ COMMITTED', async (manager) => {
-        await this.requireField(manager, input.fieldId, true);
-        const inserted = await insertRecord(manager, {
+        await this.requireField(manager, input.fieldId, { lockForReference: true });
+        const insertedRecord = await insertRecord(manager, {
           id,
           fieldId: input.fieldId,
           pest: input.pest,
           count: input.count,
           observation: input.observation ?? null,
-          photoPath,
+          photoPath: photoName,
           capturedAt: capturedTimestamp(input.capturedAt),
         });
 
-        if (!inserted) {
+        if (!insertedRecord) {
           const existing = await findRecord(manager, id);
           if (!existing) throw new InternalServerErrorException();
           return { inserted: false, record: presentRecord(existing) };
         }
 
-        if (photo && photoPath) {
-          const target = join(uploadsDirectory, photoPath);
+        if (photo && photoName) {
+          const target = join(uploadsDirectory, photoName);
           const file = await open(target, 'wx');
-          savedFile = target;
+          photoPathToCleanUp = target;
           try {
             await file.writeFile(photo.buffer);
           } finally {
@@ -65,12 +65,12 @@ export class MonitoringRecordsService {
           }
         }
 
-        return { inserted: true, record: presentRecord(inserted) };
+        return { inserted: true, record: presentRecord(insertedRecord) };
       });
     } catch (error) {
-      if (savedFile) {
-        await rm(savedFile, { force: true }).catch((cleanupError: unknown) => {
-          this.logger.error(`Failed to remove upload ${savedFile}`, cleanupError);
+      if (photoPathToCleanUp) {
+        await rm(photoPathToCleanUp, { force: true }).catch((cleanupError: unknown) => {
+          this.logger.error(`Failed to remove upload ${photoPathToCleanUp}`, cleanupError);
         });
       }
       if (error instanceof QueryFailedError && CAPTURE_TIMESTAMP_ERROR_CODES.includes(error.driverError.code)) {
@@ -86,9 +86,13 @@ export class MonitoringRecordsService {
     return records.map(presentRecord);
   }
 
-  private async requireField(manager: EntityManager, fieldId: number, lock = false): Promise<void> {
+  private async requireField(
+    manager: EntityManager,
+    fieldId: number,
+    { lockForReference = false } = {},
+  ): Promise<void> {
     const inRange = fieldId >= MIN_FIELD_ID && fieldId <= MAX_FIELD_ID;
-    if (!inRange || !(await fieldExists(manager, fieldId, lock))) {
+    if (!inRange || !(await fieldExists(manager, fieldId, lockForReference))) {
       throw new NotFoundException(`Field ${fieldId} not found`);
     }
   }
