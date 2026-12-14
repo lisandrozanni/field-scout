@@ -2,7 +2,7 @@
 
 PWA para registrar monitoreos de plagas desde el celular, incluso sin señal. El mapa sugiere un lote según tu ubicación y cada carga queda guardada en el dispositivo hasta que se sincroniza. Tocá un lote para consultar su historial cuando tengas conexión.
 
-**[Probá la app](https://field-scout-pied.vercel.app)**
+**[Probá la app](https://field-scout-pied.vercel.app)** — Web en Vercel y API en Railway.
 
 ## Demo en el celular
 
