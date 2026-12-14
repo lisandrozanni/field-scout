@@ -6,7 +6,7 @@ PWA para registrar monitoreos de plagas desde el celular, incluso sin señal. El
 
 ## Demo en el celular
 
-Video pendiente de grabación.
+https://github.com/user-attachments/assets/53f2e455-c728-4dea-9537-95e956251276
 
 ## Cómo correrlo en local
 
